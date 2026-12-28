@@ -103,13 +103,10 @@ struct ArtistView: View {
     }
 
     private func play(shuffled: Bool = false) {
-        Task {
-            await tracks.loadAll()
-            if shuffled {
-                player.shuffle(tracks.items, from: artist.name)
-            } else {
-                player.play(tracks.items, from: artist.name)
-            }
+        if shuffled {
+            player.shuffle(tracks, from: artist.name)
+        } else {
+            player.play(tracks, from: artist.name)
         }
     }
 

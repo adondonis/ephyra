@@ -63,6 +63,19 @@ public struct PlayQueue: Sendable {
         }
     }
 
+    /// Adds the next part of the list that the tracks were chosen from. While shuffled, its tracks are mixed in among
+    /// those to come. Only before any similar tracks are added, because those come last.
+    mutating func addChosen(_ tracks: [Track]) {
+        var id = (entries.map(\.id).max() ?? -1) + 1
+        var order = (entries.map(\.order).max() ?? -1) + 1
+        for track in tracks {
+            let entry = Entry(id: id, isAutoplay: false, order: order, track: track)
+            entries.insert(entry, at: isShuffled ? .random(in: (index + 1)...entries.count) : entries.count)
+            id += 1
+            order += 1
+        }
+    }
+
     /// Leaves out tracks that are in the queue already.
     mutating func addSimilar(_ tracks: [Track]) {
         var known = Set(entries.map(\.track.id))

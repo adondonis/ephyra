@@ -108,6 +108,28 @@ struct PlayQueueTests {
         #expect(titles(queue) == ["a", "b", "c", "x"]) // x is playing
     }
 
+    @Test func laterPartsOfTheListKeepItsOrder() throws {
+        var queue = try #require(PlayQueue(tracks("a", "b", "c"), startingAt: 1))
+        queue.addChosen(tracks("d", "a")) // A playlist can repeat a track.
+        #expect(titles(queue) == ["a", "b", "c", "d", "a"])
+        #expect(Set(queue.entries.map(\.id)).count == 5)
+        #expect(queue.index == 1)
+    }
+
+    @Test func laterPartsOfTheListAreMixedInWhileShuffled() throws {
+        var queue = try #require(PlayQueue(tracks("a", "b", "c", "d")))
+        queue.setShuffled(true)
+        _ = queue.moveToNext()
+        let heard = Array(titles(queue).prefix(2)), waiting = Array(titles(queue).suffix(2))
+        queue.addChosen(tracks("e", "f", "g"))
+        #expect(Array(titles(queue).prefix(2)) == heard)
+        #expect(titles(queue).filter(waiting.contains) == waiting) // in the order that was on screen
+        #expect(titles(queue).sorted() == ["a", "b", "c", "d", "e", "f", "g"])
+        queue.setShuffled(false)
+        #expect(titles(queue) == ["a", "b", "c", "d", "e", "f", "g"])
+        #expect(queue.current.track.title == heard[1])
+    }
+
     @Test func favoriteChangesEveryEntryOfTheTrack() throws {
         var queue = try #require(PlayQueue(tracks("a", "b", "a")))
         queue.setFavorite(true, for: queue.current.track.id)
@@ -121,6 +143,33 @@ struct PlayQueueTests {
         queue.setShuffled(true)
         queue.setShuffled(false)
         #expect(queue.index == 2)
+    }
+}
+
+/// Pages of two tracks. All but the first wait until they are let through.
+@MainActor
+private final class SlowList {
+    private(set) var requests: [Int] = []
+    var isFailing = false
+    private var isOpen = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private let names: [String]
+    private(set) lazy var pager = Pager<Track> { try await self.page(at: $0) }
+
+    init(_ names: String...) { self.names = names }
+
+    private func page(at offset: Int) async throws -> Page<Track> {
+        requests.append(offset)
+        if offset > 0, !isOpen { await withCheckedContinuation { waiting.append($0) } }
+        if isFailing { throw Broken() }
+        let end = min(offset + 2, names.count)
+        return Page(items: names[offset..<end].flatMap { tracks($0) }, nextOffset: end < names.count ? end : nil)
+    }
+
+    func open() {
+        isOpen = true
+        waiting.forEach { $0.resume() }
+        waiting = []
     }
 }
 
@@ -189,6 +238,98 @@ struct PlayerTests {
         player.play(tracks("c")) // also for the next queue
         await player.finishFindingSimilar()
         #expect(player.queue?.upNext.map(\.track.title) == ["x", "y"])
+    }
+
+    private var queued: [String] { player.queue?.entries.map(\.track.title) ?? [] }
+
+    @Test func playsBeforeTheWholeListHasLoaded() async {
+        let list = SlowList("a", "b", "c", "d", "e")
+        await list.pager.loadMore()
+        player.play(list.pager, startingAt: 1, from: "Artist")
+        // Without waiting for anything.
+        #expect(engine.loaded == ["b"])
+        #expect(player.isPlaying)
+        #expect(queued == ["a", "b"])
+
+        list.open()
+        await player.finishLoadingRest()
+        #expect(queued == ["a", "b", "c", "d", "e"])
+        #expect(list.requests == [0, 2, 4])
+        #expect(player.current?.title == "b")
+        #expect(engine.loaded == ["b"]) // The song was not interrupted.
+        player.next()
+        #expect(player.current?.title == "c")
+    }
+
+    @Test func shufflesBeforeTheWholeListHasLoaded() async {
+        let list = SlowList("a", "b", "c", "d", "e")
+        await list.pager.loadMore()
+        player.shuffle(list.pager)
+        let first = player.current?.title
+        #expect(engine.loaded == [first])
+        #expect(queued.sorted() == ["a", "b"])
+
+        list.open()
+        await player.finishLoadingRest()
+        #expect(queued.first == first)
+        #expect(queued.sorted() == ["a", "b", "c", "d", "e"])
+        player.setShuffled(false)
+        #expect(queued == ["a", "b", "c", "d", "e"])
+        #expect(player.current?.title == first)
+    }
+
+    @Test func loadingForAnOldQueueDoesNotReachTheNewOne() async {
+        let list = SlowList("a", "b", "c")
+        await list.pager.loadMore()
+        player.play(list.pager)
+        while list.requests.count < 2 { await Task.yield() }
+        player.play(tracks("x", "y"))
+        list.open()
+        await list.pager.loadAll()
+        for _ in 0..<20 { await Task.yield() }
+        #expect(list.pager.items.count == 3)
+        #expect(queued == ["x", "y"])
+    }
+
+    @Test func theNextTrackRetriesAPageThatFailed() async {
+        let list = SlowList("a", "b", "c", "d")
+        await list.pager.loadMore()
+        list.open()
+        list.isFailing = true
+        player.play(list.pager)
+        await player.finishLoadingRest()
+        #expect(player.isPlaying)
+        #expect(queued == ["a", "b"])
+
+        list.isFailing = false
+        engine.onEvent?(.finished)
+        await player.finishLoadingRest()
+        #expect(player.current?.title == "b")
+        #expect(queued == ["a", "b", "c", "d"])
+    }
+
+    @Test func tracksThatAPageOnScreenLoadedAreNotMissedOrRepeated() async {
+        let list = SlowList("a", "b", "c", "d", "e", "f")
+        await list.pager.loadMore()
+        list.open()
+        player.play(list.pager)
+        await list.pager.loadAll()
+        await player.finishLoadingRest()
+        #expect(queued == ["a", "b", "c", "d", "e", "f"])
+        #expect(list.requests == [0, 2, 4])
+    }
+
+    @Test func similarMusicWaitsForTheWholeList() async {
+        let list = SlowList("a", "b", "c")
+        await list.pager.loadMore()
+        player.play(list.pager)
+        player.setAutoplay(true)
+        await player.finishFindingSimilar()
+        #expect(queued == ["a", "b"])
+        list.open()
+        await player.finishLoadingRest()
+        await player.finishFindingSimilar()
+        #expect(queued == ["a", "b", "c", "x", "y"])
     }
 
     @Test func previousRestartsUnlessTheTrackJustBegan() {

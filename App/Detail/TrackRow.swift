@@ -108,13 +108,10 @@ struct PlayableTrackRow<Leading: View>: View {
 
     var body: some View {
         TrackButton(track: tracks.items[index], artist: artist, style: style) {
+            if loadsWholeList { return player.play(tracks, startingAt: index, from: source) }
             Task {
                 // Loading only ever adds to the end, so the index stays right.
-                if loadsWholeList {
-                    await tracks.loadAll()
-                } else if index + 50 > tracks.items.count {
-                    await tracks.loadMore()
-                }
+                if index + 50 > tracks.items.count { await tracks.loadMore() }
                 player.play(tracks.items, startingAt: index, from: source)
             }
         } leading: {

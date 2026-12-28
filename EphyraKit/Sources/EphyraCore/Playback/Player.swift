@@ -30,6 +30,9 @@ public final class Player {
     /// Whether the engine has the current track loaded.
     @ObservationIgnored private var isLoaded = false
     @ObservationIgnored private var findingSimilar: Task<Void, Never>?
+    /// The list being played while the queue does not have all of it yet, and how many of its tracks were added.
+    @ObservationIgnored private var rest: (list: Pager<Track>, added: Int)?
+    @ObservationIgnored private var loadingRest: Task<Void, Never>?
 
     /// More similar tracks are fetched when fewer than this are left.
     private static let similarReserve = 5
@@ -60,11 +63,25 @@ public final class Player {
         start(PlayQueue(tracks, startingAt: index, from: source))
     }
 
+    /// Starts at once with what the list has loaded so far. The rest joins the queue as it loads.
+    public func play(_ list: Pager<Track>, startingAt index: Int = 0, from source: String? = nil) {
+        start(PlayQueue(list.items, startingAt: index, from: source), continuingWith: list)
+    }
+
     public func shuffle(_ tracks: [Track], from source: String? = nil) {
-        guard !tracks.isEmpty else { return }
+        start(Self.shuffled(tracks, from: source))
+    }
+
+    /// Starts at once with what the list has loaded so far. The rest is mixed in as it loads.
+    public func shuffle(_ list: Pager<Track>, from source: String? = nil) {
+        start(Self.shuffled(list.items, from: source), continuingWith: list)
+    }
+
+    private static func shuffled(_ tracks: [Track], from source: String?) -> PlayQueue? {
+        guard !tracks.isEmpty else { return nil }
         var queue = PlayQueue(tracks, startingAt: .random(in: tracks.indices), from: source)
         queue?.setShuffled(true)
-        start(queue)
+        return queue
     }
 
     public func resume() {
@@ -155,6 +172,7 @@ public final class Player {
     public func stop() {
         unload()
         cancelFindingSimilar()
+        cancelLoadingRest()
         queue = nil
         position = 0
         isPlaying = false
@@ -164,9 +182,12 @@ public final class Player {
 
     // MARK: Playing the current track
 
-    private func start(_ new: PlayQueue?) {
+    /// - Parameter list: Where the tracks in the queue are from, if there may be more to load.
+    private func start(_ new: PlayQueue?, continuingWith list: Pager<Track>? = nil) {
         guard var new else { return }
         cancelFindingSimilar()
+        cancelLoadingRest()
+        if let list, list.nextOffset != nil { rest = (list, list.items.count) }
         new.repeatMode = queue?.repeatMode ?? .off
         queue = new
         startCurrent()
@@ -188,11 +209,42 @@ public final class Player {
         } catch {
             fail(error)
         }
+        loadRest()
         findSimilar()
     }
 
+    private func loadRest() {
+        guard let list = rest?.list, loadingRest == nil else { return }
+        loadingRest = Task {
+            repeat {
+                await list.loadMore()
+                guard !Task.isCancelled else { return }
+                addLoaded()
+            } while list.nextOffset != nil && list.failure == nil
+            loadingRest = nil
+            // If a page failed, the next track tries again.
+            if list.nextOffset == nil { rest = nil }
+            findSimilar()
+        }
+    }
+
+    /// Goes by what the list holds, because a page on screen can load more of it too.
+    private func addLoaded() {
+        guard let (list, added) = rest, list.items.count > added else { return }
+        queue?.addChosen(Array(list.items[added...]))
+        rest?.added = list.items.count
+        display?.update(from: self)
+    }
+
+    private func cancelLoadingRest() {
+        loadingRest?.cancel()
+        loadingRest = nil
+        rest = nil
+    }
+
     private func findSimilar() {
-        guard isAutoplayOn, findingSimilar == nil, let queue, let last = queue.entries.last,
+        // Similar tracks come after the whole list.
+        guard isAutoplayOn, rest == nil, findingSimilar == nil, let queue, let last = queue.entries.last,
               queue.upNext.count(where: \.isAutoplay) < Self.similarReserve
         else { return }
         findingSimilar = Task {
@@ -257,6 +309,10 @@ public final class Player {
         isPlaying = engine.isPlaying
         reporter.progress(at: position, isPaused: !isPlaying)
         display?.update(from: self)
+    }
+
+    func finishLoadingRest() async {
+        await loadingRest?.value
     }
 
     func finishFindingSimilar() async {
