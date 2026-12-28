@@ -113,7 +113,9 @@ public final class Downloads {
         items = saved?.items ?? []
         songs = saved?.songs ?? [:]
         downloader.listen(in: folder.lastPathComponent) { [weak self] in self?.handle($0, for: $1) }
-        for url in contents(of: directory) where !url.hasDirectoryPath && url != index {
+        // By name, because the system can give the same place another path, such as /private/var for /var.
+        let own = [index.lastPathComponent, artworkDirectory.lastPathComponent]
+        for url in contents(of: directory) where !own.contains(url.lastPathComponent) {
             let id = url.deletingPathExtension().lastPathComponent
             if songs[id] != nil {
                 add(url.lastPathComponent, for: id)
