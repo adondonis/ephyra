@@ -17,7 +17,7 @@ A Jellyfin music client for iPhone and iPad (iOS 26+).
 - Playback with a queue and a history of what was played, shuffle, repeat, autoplay of similar music, background audio and lock screen controls, including favorites
 - Swiping a song to the right plays it next or adds it to the queue, which comes before the rest of the album or playlist
 - Mini player that shrinks into the tab bar when scrolling down
-- Lyrics from the server, Better Lyrics, lrc.red, LRCLIB or NetEase, whichever is richest, with word timing, different singers, background vocals and dots during a silence
+- Lyrics from the server, Better Lyrics, lrc.red, LRCLIB or NetEase, whichever is richest, with word timing, different singers, background vocals and dots during a silence; the screen can stay on while they play
 - Full player with audio quality, favorites, AirPlay and volume, and a menu to add a song to a playlist or start a station from it
 - Downloads of albums, playlists and songs, which go on in the background and play when the server cannot be reached
 - The last loaded Home stays available offline
@@ -27,6 +27,7 @@ A Jellyfin music client for iPhone and iPad (iOS 26+).
   - autoplay from the start, volume leveling with the levels that Jellyfin measures, and a sleep timer
   - download quality, downloads over cellular, whether downloads always play first, and whether downloaded playlists follow the server
   - which lyrics services to ask, if any, and whether to ask them only for songs without lyrics on the server
+  - whether the screen stays on while lyrics are open and music plays
   - theme, accent color, blurred lyrics and the sections of Home
   - clearing saved artwork and recent searches, and pausing the reports that the server counts plays with
 

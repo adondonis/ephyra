@@ -26,6 +26,8 @@ struct AppSettingsTests {
             settings.disabledLyricsServices = [.netEase]
             settings.prefersServerLyrics = true
             settings.blursLyrics = false
+            #expect(settings.lyricsKeepScreenOn) // The default.
+            settings.lyricsKeepScreenOn = false
             settings.reportsPlays = false
             settings.theme = .dark
             settings.accent = .pink
@@ -47,6 +49,7 @@ struct AppSettingsTests {
             #expect(saved.lyricsServices == [.betterLyrics, .lrcRed, .lrclib])
             #expect(saved.prefersServerLyrics)
             #expect(!saved.blursLyrics)
+            #expect(!saved.lyricsKeepScreenOn)
             #expect(!saved.reportsPlays)
             #expect(saved.theme == .dark)
             #expect(saved.accent == .pink)

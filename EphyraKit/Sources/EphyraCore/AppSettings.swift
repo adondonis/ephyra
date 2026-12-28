@@ -45,6 +45,8 @@ public final class AppSettings {
     /// Whether the server's own lyrics are good enough, however plain they are.
     public var prefersServerLyrics: Bool { didSet { save(prefersServerLyrics, "prefersServerLyrics") } }
     public var blursLyrics: Bool { didSet { save(blursLyrics, "blursLyrics") } }
+    /// Whether the screen stays on while lyrics are open and music plays.
+    public var lyricsKeepScreenOn: Bool { didSet { save(lyricsKeepScreenOn, "lyricsKeepScreenOn") } }
 
     // MARK: Privacy
 
@@ -96,6 +98,7 @@ public final class AppSettings {
         disabledLyricsServices = Set(LyricsSource.online.filter { disabled.contains($0.name) })
         prefersServerLyrics = value("prefersServerLyrics", or: false)
         blursLyrics = value("blursLyrics", or: true)
+        lyricsKeepScreenOn = value("lyricsKeepScreenOn", or: true)
         reportsPlays = value("reportsPlays", or: true)
         theme = AppTheme(rawValue: value("theme", or: "")) ?? .system
         accent = AccentChoice(rawValue: value("accent", or: "")) ?? .blue

@@ -69,3 +69,11 @@ struct RouteName: View {
             ) { _ in name = Self.current }
     }
 }
+
+extension View {
+    /// Keeps the device from locking by itself while `isOn`. Only one view may use this at a time.
+    func keepsScreenOn(_ isOn: Bool) -> some View {
+        onChange(of: isOn, initial: true) { UIApplication.shared.isIdleTimerDisabled = isOn }
+            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+}

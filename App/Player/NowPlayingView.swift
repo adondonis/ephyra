@@ -18,6 +18,7 @@ struct NowPlayingView: View {
     private static let columnWidth: CGFloat = 400, columnGap: CGFloat = 80
 
     @Environment(Player.self) private var player
+    @Environment(AppSettings.self) private var settings
     @Environment(Favorites.self) private var favorites
     @Environment(ArtworkSource.self) private var artworkSource
     @Environment(PlayerTransition.self) private var transition
@@ -106,6 +107,10 @@ struct NowPlayingView: View {
             lyrics.prepare(for: track)
             if transition.isOpen, let track { await lyrics.load(for: track) }
         }
+        // Following along takes no taps, so the screen would turn off in the middle of a song.
+        .keepsScreenOn(
+            settings.lyricsKeepScreenOn && page == .lyrics && transition.isOpen && player.isPlaying
+        )
         .onChange(of: lyrics.isMissing) { _, isMissing in
             if isMissing, page == .lyrics { show(.cover) }
         }

@@ -250,6 +250,11 @@ private struct LyricsSettingsView: View {
         @Bindable var settings = settings
         List {
             Section {
+                Toggle("Keep Screen On", isOn: $settings.lyricsKeepScreenOn)
+            } footer: {
+                Text("While lyrics are open and music plays. Otherwise, the screen turns off as set in the Settings app.")
+            }
+            Section {
                 Toggle("Online Lyrics", isOn: $settings.usesOnlineLyrics)
             } footer: {
                 Text("Sends the title, artist, album and length of songs to the services below while the full player is open. Lyrics on your server always show.")
