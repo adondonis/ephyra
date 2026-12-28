@@ -29,11 +29,21 @@ public final class ArtworkLoader {
         if let image = cachedImage(at: url) { return image }
         guard let (data, response) = try? await session.data(from: url),
               (response as? HTTPURLResponse)?.statusCode == 200,
-              let image = await UIImage(data: data)?.byPreparingForDisplay()
+              let image = await Self.decode(data)
         else { return nil }
         let pixels = image.size.width * image.size.height * image.scale * image.scale
         decoded.setObject(image, forKey: url as NSURL, cost: Int(pixels) * 4)
         return image
+    }
+
+    /// Shrinks very large images, such as a profile picture straight from a camera.
+    private static func decode(_ data: Data) async -> UIImage? {
+        guard let image = UIImage(data: data) else { return nil }
+        let excess = max(image.size.width, image.size.height) / 1200
+        guard excess > 1 else { return await image.byPreparingForDisplay() }
+        return await image.byPreparingThumbnail(
+            ofSize: CGSize(width: image.size.width / excess, height: image.size.height / excess)
+        )
     }
 }
 #endif

@@ -34,18 +34,24 @@ fi
 export no_proxy=127.0.0.1 NO_PROXY=127.0.0.1
 
 # Titles sort differently from track order, so wrong ordering shows up.
-track() { # file title artist album disc track
+track() { # file title artist album disc track [date]
     mkdir -p "$(dirname "$work/music/$1")"
     ffmpeg -nostdin -loglevel error -f lavfi -i sine=duration=2 \
         -metadata title="$2" -metadata artist="$3" -metadata album_artist="$3" \
-        -metadata album="$4" -metadata disc="$5" -metadata track="$6" "$work/music/$1"
+        -metadata genre="${genre:-Jazz}" -metadata album="$4" -metadata disc="$5" -metadata track="$6" ${7:+-metadata date="$7"} "$work/music/$1"
 }
 track Alpha/Double/a.flac Zulu Alpha Double 1 1
 track Alpha/Double/b.flac Mike Alpha Double 1 2
 track Alpha/Double/c.flac Yankee Alpha Double 2 1
 track Alpha/Double/d.flac Bravo Alpha Double 2 2
 track Beta/Single/a.mp3 Solo Beta Single 1 1
+printf '[00:00.50]First line\n[00:01.00]Second line\n' > "$work/music/Beta/Single/a.lrc"
+track Beta/Older/a.mp3 Papa Beta Older 1 1 2001
+printf '[00:00.50]<00:00.50>Two <00:00.80>words\n[00:01.20]<00:01.20>Then <00:01.40>three <00:01.60>more\n' > "$work/music/Beta/Older/a.lrc"
+track Beta/Newer/a.mp3 Quebec Beta Newer 1 1 2011-03-06
+genre=Ambient track Gamma/Converted/a.opus Oscar Gamma Converted 1 1
 ffmpeg -nostdin -loglevel error -f lavfi -i color=red:size=300x300 -frames:v 1 "$work/music/Alpha/Double/cover.jpg"
+printf '<album><title>Double</title><plot>First paragraph.\n\nSecond paragraph.</plot></album>' > "$work/music/Alpha/Double/album.nfo"
 
 mkdir -p "$work/config"
 cat > "$work/config/network.xml" <<XML
@@ -80,7 +86,13 @@ api POST Startup/Complete
 auth=$(api POST Users/AuthenticateByName '{"Username":"alice","Pw":"alice-password"}')
 token=$(jq -r .AccessToken <<< "$auth")
 user=$(jq -r .User.Id <<< "$auth")
+# A profile picture for alice only.
+ffmpeg -nostdin -loglevel error -f lavfi -i color=blue:size=64x64 -frames:v 1 "$work/alice.png"
+base64 -w0 "$work/alice.png" | curl -fsS -m 20 "$url/UserImage?userId=$user" -H 'Content-Type: image/png' --data-binary @- \
+    -H "Authorization: MediaBrowser Client=\"Setup\", Device=\"Setup\", DeviceId=\"setup\", Version=\"1\", Token=\"$token\""
 api POST Users/New '{"Name":"bob","Password":"bob-password"}' > /dev/null
+api POST Users/New '{"Name":"carol","Password":"carol-password"}' > /dev/null
+api POST Users/New '{"Name":"dave","Password":"dave-password"}' > /dev/null
 # No online metadata: lookups for made-up albums are slow and would make the tests depend on other sites.
 options=$(jq -n --arg path "$work/music" '{LibraryOptions: {
     PathInfos: [{Path: $path}],
@@ -88,11 +100,16 @@ options=$(jq -n --arg path "$work/music" '{LibraryOptions: {
 }}')
 api POST 'Library/VirtualFolders?name=Music&collectionType=music&refreshLibrary=false' "$options"
 
-items() { api GET "Items?userId=$user&recursive=true&includeItemTypes=$1"; }
+# Comes first in the list of libraries. The server's own list of latest items depends on that.
+mkdir -p "$work/films"
+api POST 'Library/VirtualFolders?name=Films&collectionType=movies&refreshLibrary=false' \
+    "$(jq -n --arg path "$work/films" '{LibraryOptions: {PathInfos: [{Path: $path}]}}')"
+
+items() { api GET "Items?userId=$user&recursive=true&includeItemTypes=$1&fields=Genres,Overview"; }
 id_of() { items "$1" | jq -er --arg name "$2" '.Items[] | select(.Name == $name).Id'; }
 scanned() { # Tracks are listed under their file names until their tags are read.
-    items Audio | jq -e '([.Items[].Name] | sort) == ["Bravo", "Mike", "Solo", "Yankee", "Zulu"] and all(.Items[]; .AlbumId)' &&
-        items MusicAlbum | jq -e '.Items[] | select(.Name == "Double").ImageTags.Primary'
+    items Audio | jq -e '([.Items[].Name] | sort) == ["Bravo", "Mike", "Oscar", "Papa", "Quebec", "Solo", "Yankee", "Zulu"] and all(.Items[]; .AlbumId)' &&
+        items MusicAlbum | jq -e '.Items[] | select(.Name == "Double") | .ImageTags.Primary and .Overview and (.Genres | length > 0)'
 }
 # The server drops a scan request while its own startup scan is running, so ask again whenever it is idle.
 scanned_or_rescan() {

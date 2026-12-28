@@ -124,7 +124,8 @@ public struct JellyfinClient: Sendable {
             account: Account(
                 id: .init(serverID: response.serverId, userID: response.user.id),
                 server: server,
-                username: response.user.name
+                username: response.user.name,
+                imageTag: response.user.primaryImageTag
             ),
             token: response.accessToken
         )
@@ -141,6 +142,7 @@ private struct AuthenticationResponse: Decodable {
     struct User: Decodable {
         let id: String
         let name: String
+        let primaryImageTag: String?
     }
 
     let accessToken: String

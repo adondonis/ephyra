@@ -6,14 +6,27 @@ A Jellyfin music client for iPhone and iPad (iOS 26+).
 
 - Sign in to a Jellyfin 12 server over HTTPS, with a password or Quick Connect
 - Several saved accounts to switch between, with tokens kept in the Keychain
-- Home: Recently Played, Recently Added, Most Played, Playlists and Favorites
+- Home: Recently Played, Recently Added, Most Played and Playlists
+- Library: playlists, artists, albums, songs and genres, and a search across all of them that remembers which results were opened
+- Up to six albums and playlists pinned to the top of the library
+- Favorite songs as a playlist, first among the playlists
+- Album pages, with a text about the album, separated by disc and with more by the same artist, and playlist pages, both colored to match their artwork
+- Artist pages with a large photo, the latest album, top songs, albums and similar artists from the library
+- Playback with a queue, shuffle, repeat, autoplay of similar music, background audio and lock screen controls, including favorites
+- Mini player that shrinks into the tab bar when scrolling down
+- Lyrics from the server, Better Lyrics, lrc.red, LRCLIB or NetEase, whichever is richest, with word timing, different singers, background vocals and dots during a silence
+- Full player with audio quality, favorites, AirPlay and volume
 - The last loaded Home stays available offline
 
 **Planned**
 
-- Album and playlist pages
-- Playback with a queue, background audio and lock screen controls
-- Later: offline downloads
+- Offline downloads (the Downloads tab is empty until then)
+
+## Lyrics services
+
+While the full player is open, looking for lyrics sends each song's title, artist, album and length to [Better Lyrics](https://betterlyrics.org),
+[lrc.red](https://lrc.red), [LRCLIB](https://lrclib.net) and [NetEase Cloud Music](https://music.163.com), with the
+name of the app and a link to this repository, but nothing about the user or their server. `EPHYRA_TEST_LYRICS=1 swift test --package-path EphyraKit` checks that they still work.
 
 ## Layout
 

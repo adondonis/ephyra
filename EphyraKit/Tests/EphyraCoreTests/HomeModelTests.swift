@@ -12,12 +12,22 @@ private func track(_ name: String, album: String?, plays: Int = 1) -> Track {
 private struct Offline: Error {}
 
 /// Answers from memory, with failures that a test can switch on.
-private final class FakeRepository: MusicRepository {
+final class FakeRepository: MusicRepository {
     let failing = Mutex<Set<HomeSection>>([])
     let failure: any Error & Sendable
+    let lyricLines: [LyricLine]
+    /// Nil fails.
+    let foundItems: [HomeItem]?
+    let lyricsError: (any Error)?
 
-    init(failing: Set<HomeSection> = [], failure: any Error & Sendable = Offline()) {
+    init(
+        failing: Set<HomeSection> = [], failure: any Error & Sendable = Offline(), lyrics: [LyricLine] = [],
+        lyricsError: (any Error)? = nil, items: [HomeItem]? = []
+    ) {
         self.failure = failure
+        lyricLines = lyrics
+        foundItems = items
+        self.lyricsError = lyricsError
         self.failing.withLock { $0 = failing }
     }
 
@@ -40,17 +50,41 @@ private final class FakeRepository: MusicRepository {
     func albums(_ ids: [ItemID]) async throws -> [Album] {
         ids.map { Album(id: $0, title: $0.itemID, isFavorite: false) }
     }
+    func items(_ ids: [ItemID]) async throws -> [HomeItem] {
+        guard let foundItems else { throw failure }
+        return foundItems
+    }
+    func artists(offset: Int, limit: Int) async throws -> Page<Artist> { Page(items: [], nextOffset: nil) }
+    func albums(offset: Int, limit: Int) async throws -> Page<Album> { Page(items: [], nextOffset: nil) }
+    func tracks(offset: Int, limit: Int) async throws -> Page<Track> { Page(items: [], nextOffset: nil) }
+    func artist(_ id: ItemID) async throws -> Artist { throw JellyfinError.unexpectedResponse }
+    func tracks(byArtist id: ItemID, offset: Int, limit: Int) async throws -> Page<Track> {
+        Page(items: [], nextOffset: nil)
+    }
+    func similarArtists(to id: ItemID, limit: Int) async throws -> [Artist] { [] }
+    func albums(byArtist id: ItemID, offset: Int, limit: Int) async throws -> Page<Album> {
+        Page(items: [], nextOffset: nil)
+    }
+    func search(_ text: String, limit: Int) async throws -> SearchResults {
+        SearchResults(artists: [], albums: [], tracks: [], playlists: [])
+    }
+    func otherAlbums(byArtistOf album: Album, limit: Int) async throws -> [Album] { [] }
     func playlists(offset: Int, limit: Int) async throws -> Page<Playlist> {
         try check(.playlists)
         return Page(items: [Playlist(id: id("P"), title: "P")], nextOffset: nil)
     }
-    func favoriteAlbums(offset: Int, limit: Int) async throws -> Page<Album> {
-        try check(.favorites)
-        return Page(items: [], nextOffset: nil)
+    func genres(offset: Int, limit: Int) async throws -> Page<Genre> { Page(items: [], nextOffset: nil) }
+    func albums(inGenre id: ItemID, offset: Int, limit: Int) async throws -> Page<Album> {
+        Page(items: [], nextOffset: nil)
     }
-    func favoriteTracks(offset: Int, limit: Int) async throws -> Page<Track> {
-        Page(items: [track("F", album: nil)], nextOffset: nil)
+    func details(ofTrack id: ItemID) async throws -> TrackDetails {
+        TrackDetails(bitrate: nil, hasLyrics: false, isFavorite: false)
     }
+    func lyrics(for track: ItemID) async throws -> [LyricLine] {
+        if let lyricsError { throw lyricsError }
+        return lyricLines
+    }
+    func setFavorite(_ isFavorite: Bool, for id: ItemID) async throws {}
     func tracks(inAlbum id: ItemID) async throws -> [Track] { [] }
     func tracks(inPlaylist id: ItemID, offset: Int, limit: Int) async throws -> Page<Track> {
         Page(items: [], nextOffset: nil)
@@ -88,7 +122,6 @@ final class HomeModelTests {
         await home.refresh()
         #expect(home[.recentlyPlayed].items?.map(\.title) == ["B", "A"])
         #expect(home[.mostPlayed].items == [])
-        #expect(home[.favorites].items?.map(\.title) == ["F"])
         #expect(home[.playlists].items == nil)
         #expect(home[.playlists].failure is Offline)
 
@@ -114,6 +147,19 @@ final class HomeModelTests {
         let home = HomeModel(repository: repository, cacheFile: cache)
         await home.refresh()
         #expect(home.isUnauthorized)
+    }
+
+    @Test func pagerLoadsEverythingOnceWhenAskedTwice() async {
+        let calls = Mutex(0)
+        let pager = Pager<Int> { offset in
+            calls.withLock { $0 += 1 }
+            return Page(items: [offset], nextOffset: offset < 3 ? offset + 1 : nil)
+        }
+        async let first: Void = pager.loadAll()
+        async let second: Void = pager.loadAll()
+        _ = await (first, second)
+        #expect(pager.items == [0, 1, 2, 3])
+        #expect(calls.withLock { $0 } == 4)
     }
 
     @Test func pagerLoadsEveryPageAndRetries() async {

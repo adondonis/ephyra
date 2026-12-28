@@ -9,13 +9,37 @@ public protocol MusicRepository: Sendable {
     func recentlyAddedAlbums(limit: Int) async throws -> [Album]
     /// In the order given. Albums that no longer exist are left out.
     func albums(_ ids: [ItemID]) async throws -> [Album]
+    /// Albums and playlists, in any order. Those that no longer exist are left out.
+    func items(_ ids: [ItemID]) async throws -> [HomeItem]
+    /// Newest first, without the album itself. Empty for compilations and unknown artists.
+    func otherAlbums(byArtistOf album: Album, limit: Int) async throws -> [Album]
+    // Everything in the library, by name.
+    func artists(offset: Int, limit: Int) async throws -> Page<Artist>
+    func albums(offset: Int, limit: Int) async throws -> Page<Album>
+    func tracks(offset: Int, limit: Int) async throws -> Page<Track>
+    /// Newest first.
+    func albums(byArtist id: ItemID, offset: Int, limit: Int) async throws -> Page<Album>
+    /// With everything the server knows about them.
+    func artist(_ id: ItemID) async throws -> Artist
+    /// Most played first, also as a guest.
+    func tracks(byArtist id: ItemID, offset: Int, limit: Int) async throws -> Page<Track>
+    /// Others in the library, most similar first.
+    func similarArtists(to id: ItemID, limit: Int) async throws -> [Artist]
+    /// - Parameter limit: For each kind of result.
+    func search(_ text: String, limit: Int) async throws -> SearchResults
+    /// Only genres that have albums.
+    func genres(offset: Int, limit: Int) async throws -> Page<Genre>
+    func albums(inGenre id: ItemID, offset: Int, limit: Int) async throws -> Page<Album>
+    /// The favorite songs come first, as a playlist of their own, if there are any.
     func playlists(offset: Int, limit: Int) async throws -> Page<Playlist>
-    func favoriteAlbums(offset: Int, limit: Int) async throws -> Page<Album>
-    func favoriteTracks(offset: Int, limit: Int) async throws -> Page<Track>
     /// Ordered by disc, then track number.
     func tracks(inAlbum id: ItemID) async throws -> [Track]
     /// In playlist order. The same track can appear more than once.
     func tracks(inPlaylist id: ItemID, offset: Int, limit: Int) async throws -> Page<Track>
+    func details(ofTrack id: ItemID) async throws -> TrackDetails
+    /// Empty if there are none.
+    func lyrics(for track: ItemID) async throws -> [LyricLine]
+    func setFavorite(_ isFavorite: Bool, for id: ItemID) async throws
     /// A square image, cropped if needed. The URL holds no credentials and never changes its content.
     func artworkURL(for artwork: Artwork, pixels: Int) -> URL
 }

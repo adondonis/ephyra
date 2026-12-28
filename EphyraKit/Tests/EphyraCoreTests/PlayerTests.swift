@@ -1,0 +1,347 @@
+@testable import EphyraCore
+import Foundation
+import Synchronization
+import Testing
+
+@MainActor
+final class FakeEngine: AudioEngine {
+    var isPlaying = false
+    var exactPosition: TimeInterval?
+    var onEvent: ((AudioEngineEvent) -> Void)?
+    var loaded: [String] = []
+    var startPosition: TimeInterval = 0
+    var playError: (any Error)?
+
+    func load(_ url: URL, at position: TimeInterval) {
+        loaded.append(url.lastPathComponent)
+        startPosition = position
+    }
+    func play() throws {
+        if let playError { throw playError }
+        isPlaying = true
+    }
+    func pause() { isPlaying = false }
+    func seek(to position: TimeInterval) {}
+    func stop() { isPlaying = false }
+}
+
+private final class FakeSource: PlaybackSource {
+    let log = Mutex<[String]>([])
+    func streamURL(for track: ItemID) -> URL { URL(string: "https://example.com/\(track.itemID)")! }
+    func similarTracks(to track: ItemID, limit: Int) async throws -> [Track] {
+        [track.itemID, "x", "y"].flatMap { tracks($0) }
+    }
+    func report(_ report: PlaybackReport) async throws {
+        log.withLock { $0.append("\(report.event) \(report.track.itemID) \(Int(report.position))"
+            + (report.event == .progress && report.isPaused ? " paused" : "")) }
+    }
+}
+
+private struct Broken: Error {}
+
+private func tracks(_ names: String...) -> [Track] {
+    names.map {
+        Track(
+            id: ItemID(serverID: "s", itemID: $0), title: $0, duration: .seconds(100), isFavorite: false, playCount: 0
+        )
+    }
+}
+
+struct PlayQueueTests {
+    private func titles(_ queue: PlayQueue) -> [String] { queue.entries.map(\.track.title) }
+
+    @Test func emptyOrOutOfRangeIsNil() {
+        #expect(PlayQueue([]) == nil)
+        #expect(PlayQueue(tracks("a"), startingAt: 1) == nil)
+    }
+
+    @Test func stopsAtBothEndsUnlessRepeating() throws {
+        var queue = try #require(PlayQueue(tracks("a", "b")))
+        var moves = [queue.moveToPrevious(), queue.moveToNext(), queue.moveToNext()]
+        #expect(moves == [false, true, false])
+        queue.repeatMode = .all
+        moves = [queue.moveToNext()]
+        #expect(queue.current.track.title == "a")
+        moves += [queue.moveToPrevious()]
+        #expect(queue.current.track.title == "b")
+        #expect(moves == [true, true])
+    }
+
+    @Test func shufflingKeepsTheCurrentTrackAndCanBeUndone() throws {
+        let names = ["a", "b", "c", "d", "e", "f"]
+        var queue = try #require(PlayQueue(names.flatMap { tracks($0) }, startingAt: 2))
+        queue.setShuffled(true)
+        #expect(queue.current.track.title == "c")
+        #expect(queue.upNext.count == 5)
+        #expect(titles(queue).sorted() == names)
+        _ = queue.moveToNext()
+        let playing = queue.current
+        queue.setShuffled(false)
+        #expect(titles(queue) == names)
+        #expect(queue.current == playing)
+    }
+
+    @Test func movingUpcomingTracksSurvivesShuffling() throws {
+        var queue = try #require(PlayQueue(tracks("a", "b", "c", "d")))
+        queue.moveUpNext(from: 0, to: 3) // to the end
+        #expect(titles(queue) == ["a", "c", "d", "b"])
+        queue.moveUpNext(from: 2, to: 0)
+        #expect(titles(queue) == ["a", "b", "c", "d"])
+        queue.moveUpNext(from: 1, to: 0)
+        queue.moveUpNext(from: 9, to: 0) // ignored
+        queue.setShuffled(true)
+        queue.setShuffled(false)
+        #expect(titles(queue) == ["a", "c", "b", "d"])
+    }
+
+    @Test func similarTracksStayLast() throws {
+        var queue = try #require(PlayQueue(tracks("a", "b", "c"), startingAt: 1))
+        queue.addSimilar(tracks("b", "x", "x", "y"))
+        #expect(titles(queue) == ["a", "b", "c", "x", "y"])
+        queue.setShuffled(true)
+        #expect(titles(queue).suffix(2) == ["x", "y"])
+        queue.setShuffled(false)
+        #expect(titles(queue) == ["a", "b", "c", "x", "y"])
+        _ = queue.moveToNext()
+        _ = queue.moveToNext()
+        queue.removeSimilar()
+        #expect(titles(queue) == ["a", "b", "c", "x"]) // x is playing
+    }
+
+    @Test func favoriteChangesEveryEntryOfTheTrack() throws {
+        var queue = try #require(PlayQueue(tracks("a", "b", "a")))
+        queue.setFavorite(true, for: queue.current.track.id)
+        #expect(queue.entries.map(\.track.isFavorite) == [true, false, true])
+    }
+
+    @Test func repeatedTracksStayApart() throws {
+        var queue = try #require(PlayQueue(tracks("a", "b", "a")))
+        queue.move(to: 2)
+        #expect(queue.index == 2)
+        queue.setShuffled(true)
+        queue.setShuffled(false)
+        #expect(queue.index == 2)
+    }
+}
+
+@MainActor
+struct PlayerTests {
+    private let engine = FakeEngine()
+    private let source = FakeSource()
+    private let player: Player
+
+    init() {
+        player = Player(engine: engine, source: source)
+    }
+
+    /// Lets the engine play on, reporting the time twice a second.
+    private func listen(from start: TimeInterval = 0, to end: TimeInterval) {
+        for time in stride(from: start + 0.5, through: end, by: 0.5) { engine.onEvent?(.time(time)) }
+    }
+
+    private func reports() async -> [String] {
+        await player.finishReporting()
+        return source.log.withLock { $0 }
+    }
+
+    @Test func playsThroughTheQueueAndStops() {
+        player.play(tracks("a", "b", "c"), startingAt: 1)
+        #expect(player.isPlaying)
+        engine.onEvent?(.finished)
+        engine.onEvent?(.finished)
+        #expect(engine.loaded == ["b", "c"])
+        #expect(!player.isPlaying)
+        #expect(player.current?.title == "c")
+        #expect(player.position == 0)
+
+        player.resume()
+        #expect(engine.loaded == ["b", "c", "c"])
+    }
+
+    @Test func repeatOneOnlyAffectsTheEndOfATrack() {
+        player.play(tracks("a", "b"), from: "Album")
+        #expect(player.queue?.source == "Album")
+        player.setRepeatMode(.one)
+        engine.onEvent?(.finished)
+        #expect(engine.loaded == ["a", "a"])
+        player.next()
+        #expect(engine.loaded == ["a", "a", "b"])
+        player.play(tracks("c"))
+        #expect(player.queue?.repeatMode == .one)
+    }
+
+    @Test func autoplayContinuesWithSimilarMusic() async {
+        player.play(tracks("a"))
+        player.setRepeatMode(.all)
+        player.setAutoplay(true)
+        #expect(player.queue?.repeatMode == .off)
+        await player.finishFindingSimilar()
+        #expect(player.queue?.upNext.map(\.track.title) == ["x", "y"])
+        engine.onEvent?(.finished)
+        #expect(player.current?.title == "x")
+        #expect(player.isPlaying)
+
+        player.setRepeatMode(.one)
+        #expect(!player.isAutoplayOn)
+        #expect(player.queue?.upNext.isEmpty == true)
+
+        player.setAutoplay(true)
+        player.play(tracks("c")) // also for the next queue
+        await player.finishFindingSimilar()
+        #expect(player.queue?.upNext.map(\.track.title) == ["x", "y"])
+    }
+
+    @Test func previousRestartsUnlessTheTrackJustBegan() {
+        player.play(tracks("a", "b"), startingAt: 1)
+        engine.onEvent?(.time(50))
+        player.previous()
+        #expect(player.current?.title == "b")
+        #expect(player.position == 0)
+        player.previous()
+        #expect(player.current?.title == "a")
+        player.previous()
+        #expect(player.current?.title == "a")
+        #expect(player.isPlaying)
+    }
+
+    @Test func reportsAListenAfterThreeQuarters() async {
+        player.play(tracks("a", "b"))
+        listen(to: 1.5)
+        #expect(await reports().isEmpty)
+        listen(from: 1.5, to: 74.5)
+        #expect(await reports() == ["started a 2"])
+        listen(from: 74.5, to: 99.5)
+        engine.onEvent?(.finished)
+        // No stop when the track changes.
+        #expect(await reports() == ["started a 2", "played a 100", "progress a 75"])
+        listen(to: 10)
+        player.stop()
+        #expect(await reports().suffix(2) == ["started b 2", "ended b 0"])
+    }
+
+    @Test func longTracksCountAfterFourMinutes() async {
+        var long = tracks("a")
+        long[0].duration = .seconds(1000)
+        player.play(long)
+        listen(to: 500)
+        // The last one keeps the server from giving up on the player.
+        #expect(await reports() == ["started a 2", "played a 1000", "progress a 480"])
+    }
+
+    @Test func skippedPartsAndTracksDoNotCount() async {
+        player.play(tracks("a", "b", "c"))
+        listen(to: 1)
+        player.next()
+        listen(to: 10)
+        player.seek(to: 80)
+        listen(from: 80, to: 99.5)
+        engine.onEvent?(.finished)
+        #expect(await reports() == ["started b 2", "progress b 80"])
+        // The server still shows the track before.
+        player.stop()
+        #expect(await reports().last == "ended b 0")
+    }
+
+    @Test func goingBackToTheBeginningIsANewListen() async {
+        player.play(tracks("a"))
+        listen(to: 60)
+        player.seek(to: 0)
+        listen(to: 60)
+        #expect(await reports() == ["started a 2", "progress a 0"])
+        listen(from: 60, to: 80)
+        player.seek(to: 0)
+        listen(to: 80)
+        #expect(await reports().filter { !$0.hasPrefix("progress") }
+            == ["started a 2", "played a 100", "started a 2", "played a 100"])
+    }
+
+    @Test func reportsPausingAndResuming() async {
+        player.play(tracks("a"))
+        player.pause()
+        player.resume()
+        #expect(await reports().isEmpty)
+        listen(to: 10)
+        player.pause()
+        #expect(await reports() == ["started a 2", "progress a 10 paused"])
+        player.resume()
+        #expect(await reports().last == "progress a 10")
+    }
+
+    @Test func retryingAfterAFailureIsTheSameListen() async {
+        player.play(tracks("a"))
+        listen(to: 50)
+        engine.onEvent?(.failed(Broken()))
+        #expect(await reports() == ["started a 2", "ended a 0"])
+        player.resume()
+        listen(from: 50, to: 80)
+        #expect(await reports().dropFirst(2) == ["progress a 50", "played a 100", "progress a 75"])
+    }
+
+    @Test func pauseFromOutsideIsNoticed() {
+        player.play(tracks("a"))
+        engine.isPlaying = false
+        engine.onEvent?(.playingChanged)
+        #expect(!player.isPlaying)
+        player.togglePlaying()
+        #expect(player.isPlaying)
+        #expect(engine.loaded == ["a"])
+    }
+
+    @Test func failureKeepsThePositionForRetry() async {
+        player.play(tracks("a", "b"))
+        engine.onEvent?(.time(42))
+        engine.onEvent?(.failed(Broken()))
+        #expect(player.failure is Broken)
+        #expect(!player.isPlaying)
+        engine.onEvent?(.finished) // late, must not skip ahead
+        #expect(player.current?.title == "a")
+
+        player.resume()
+        #expect(engine.startPosition == 42)
+        #expect(player.failure == nil)
+        #expect(player.isPlaying)
+    }
+
+    @Test func audioThatCannotStartIsAFailure() async {
+        engine.playError = Broken()
+        player.play(tracks("a"))
+        #expect(player.failure is Broken)
+        #expect(!player.isPlaying)
+        #expect(await reports().isEmpty)
+    }
+
+    @Test func seekingStaysInsideTheTrack() {
+        player.seek(to: 5)
+        #expect(player.position == 0)
+        player.play(tracks("a"))
+        player.seek(to: 500)
+        #expect(player.position == 100)
+        player.seek(to: -5)
+        #expect(player.position == 0)
+    }
+
+    @Test func stoppingClearsEverything() async {
+        player.play(tracks("a", "b"))
+        player.stop()
+        #expect(player.queue == nil)
+        #expect(!engine.isPlaying)
+        #expect(await reports().isEmpty)
+        player.shuffle([])
+        #expect(player.queue == nil)
+    }
+
+    @Test func displayHearsAboutFavorites() {
+        final class Display: NowPlayingDisplay {
+            var favorites: [Bool?] = []
+            func update(from player: Player) { favorites.append(player.current?.isFavorite) }
+        }
+        let display = Display()
+        player.play(tracks("a", "b"))
+        player.display = display
+        for (name, isFavorite) in [("a", true), ("b", true), ("a", false)] {
+            player.setFavorite(isFavorite, for: ItemID(serverID: "s", itemID: name))
+        }
+        // Not for a track that is not playing.
+        #expect(display.favorites == [true, false])
+    }
+}

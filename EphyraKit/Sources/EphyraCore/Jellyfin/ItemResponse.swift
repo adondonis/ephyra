@@ -1,3 +1,5 @@
+import Foundation
+
 struct ItemsResponse: Decodable {
     let items: [ItemResponse]
     let totalRecordCount: Int
@@ -14,6 +16,30 @@ struct ItemResponse: Decodable {
         let isFavorite: Bool
     }
 
+    struct MediaSource: Decodable {
+        struct Stream: Decodable {
+            let type: String
+            let bitRate: Int?
+            let codec: String?
+
+            var isLossless: Bool? {
+                codec.map { codec in
+                    ["flac", "alac", "wavpack", "ape", "tta"].contains(codec)
+                        || codec.hasPrefix("pcm_") || codec.hasPrefix("dsd_")
+                }
+            }
+        }
+
+        let bitrate: Int?
+        let mediaStreams: [Stream]?
+
+        var audio: Stream? { mediaStreams?.first { $0.type == "Audio" } }
+    }
+
+    struct ArtistReference: Decodable {
+        let id: String
+    }
+
     let id: String
     let type: String
     let name: String?
@@ -21,14 +47,20 @@ struct ItemResponse: Decodable {
     let album: String?
     let albumId: String?
     let albumArtist: String?
+    let albumArtists: [ArtistReference]?
     let albumPrimaryImageTag: String?
     let imageTags: ImageTags?
     let indexNumber: Int?
     let parentIndexNumber: Int?
     let productionYear: Int?
+    let premiereDate: String?
+    let genres: [String]?
+    let overview: String?
     let runTimeTicks: Int64?
     let childCount: Int?
     let userData: UserData?
+    let mediaSources: [MediaSource]?
+    let hasLyrics: Bool?
 
     func track(serverID: String) -> Track? {
         guard type == "Audio" else { return nil }
@@ -48,7 +80,16 @@ struct ItemResponse: Decodable {
             playCount: userData?.playCount ?? 0,
             artwork: artwork(serverID: serverID) ?? albumID.flatMap { albumID in
                 albumPrimaryImageTag.map { Artwork(itemID: albumID, tag: $0) }
-            }
+            },
+            isLossless: mediaSources?.first?.audio?.isLossless
+        )
+    }
+
+    var details: TrackDetails {
+        let source = mediaSources?.first
+        // The bitrate of the whole file also counts embedded artwork.
+        return TrackDetails(
+            bitrate: source?.audio?.bitRate ?? source?.bitrate, hasLyrics: hasLyrics ?? false, isFavorite: userData?.isFavorite ?? false
         )
     }
 
@@ -58,10 +99,39 @@ struct ItemResponse: Decodable {
             id: ItemID(serverID: serverID, itemID: id),
             title: name ?? "",
             artist: albumArtist,
+            artistID: albumArtists?.first.map { ItemID(serverID: serverID, itemID: $0.id) },
             year: productionYear,
+            releaseDate: releaseDate,
+            genres: genres,
+            overview: trimmedOverview,
             isFavorite: userData?.isFavorite ?? false,
             artwork: artwork(serverID: serverID)
         )
+    }
+
+    func artist(serverID: String) -> Artist? {
+        guard type == "MusicArtist" else { return nil }
+        return Artist(
+            id: ItemID(serverID: serverID, itemID: id), name: name ?? "", artwork: artwork(serverID: serverID),
+            overview: trimmedOverview, isFavorite: userData?.isFavorite
+        )
+    }
+
+    private var trimmedOverview: String? {
+        overview.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Many files only know the year, which the server turns into January 1. Its time zone can move that to the day
+    /// before, so the year has to match too.
+    var releaseDate: Date? {
+        guard let day = premiereDate?.prefix(10), let productionYear,
+              day.hasPrefix("\(productionYear)-"), !day.hasSuffix("-01-01") else { return nil }
+        return try? Date(String(day), strategy: .iso8601.year().month().day())
+    }
+
+    func genre(serverID: String) -> Genre? {
+        guard type == "MusicGenre" else { return nil }
+        return Genre(id: ItemID(serverID: serverID, itemID: id), name: name ?? "")
     }
 
     func playlist(serverID: String) -> Playlist? {

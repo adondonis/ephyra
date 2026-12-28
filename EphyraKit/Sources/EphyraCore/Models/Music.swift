@@ -1,3 +1,5 @@
+import Foundation
+
 /// An image on the server. The tag changes whenever the image does, so it works as a cache key.
 public struct Artwork: Hashable, Codable, Sendable {
     public let itemID: ItemID
@@ -22,11 +24,13 @@ public struct Track: Hashable, Codable, Identifiable, Sendable {
     public var isFavorite: Bool
     public var playCount: Int
     public var artwork: Artwork?
+    /// Nil when not known. Only the tracks of an album come with it.
+    public var isLossless: Bool?
 
     public init(
         id: ItemID, title: String, artist: String? = nil, albumID: ItemID? = nil, albumTitle: String? = nil,
         albumArtist: String? = nil, discNumber: Int? = nil, trackNumber: Int? = nil, duration: Duration? = nil,
-        isFavorite: Bool, playCount: Int, artwork: Artwork? = nil
+        isFavorite: Bool, playCount: Int, artwork: Artwork? = nil, isLossless: Bool? = nil
     ) {
         self.id = id
         self.title = title
@@ -40,6 +44,7 @@ public struct Track: Hashable, Codable, Identifiable, Sendable {
         self.isFavorite = isFavorite
         self.playCount = playCount
         self.artwork = artwork
+        self.isLossless = isLossless
     }
 }
 
@@ -47,19 +52,80 @@ public struct Album: Hashable, Codable, Identifiable, Sendable {
     public let id: ItemID
     public var title: String
     public var artist: String?
+    public var artistID: ItemID?
     public var year: Int?
+    /// Nil if only the year is known.
+    public var releaseDate: Date?
+    /// Nil when not known yet, for example on an album made from one of its tracks.
+    public var genres: [String]?
+    /// A text about the album, if the server has one.
+    public var overview: String?
     public var isFavorite: Bool
     public var artwork: Artwork?
 
     public init(
-        id: ItemID, title: String, artist: String? = nil, year: Int? = nil, isFavorite: Bool, artwork: Artwork? = nil
+        id: ItemID, title: String, artist: String? = nil, artistID: ItemID? = nil, year: Int? = nil,
+        releaseDate: Date? = nil, genres: [String]? = nil, overview: String? = nil, isFavorite: Bool, artwork: Artwork? = nil
     ) {
         self.id = id
         self.title = title
         self.artist = artist
+        self.artistID = artistID
         self.year = year
+        self.releaseDate = releaseDate
+        self.genres = genres
+        self.overview = overview
         self.isFavorite = isFavorite
         self.artwork = artwork
+    }
+}
+
+/// Someone with albums of their own, not only a guest on a song.
+public struct Artist: Hashable, Codable, Identifiable, Sendable {
+    public let id: ItemID
+    public var name: String
+    public var artwork: Artwork?
+    /// A text about the artist, if the server has one.
+    public var overview: String?
+    /// Nil when not known, for example on an artist made from one of their albums.
+    public var isFavorite: Bool?
+
+    public init(
+        id: ItemID, name: String, artwork: Artwork? = nil, overview: String? = nil, isFavorite: Bool? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.artwork = artwork
+        self.overview = overview
+        self.isFavorite = isFavorite
+    }
+}
+
+public struct Genre: Hashable, Identifiable, Sendable {
+    public let id: ItemID
+    public var name: String
+
+    public init(id: ItemID, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+public struct SearchResults: Hashable, Sendable {
+    public var artists: [Artist]
+    public var albums: [Album]
+    public var tracks: [Track]
+    public var playlists: [Playlist]
+
+    public init(artists: [Artist], albums: [Album], tracks: [Track], playlists: [Playlist]) {
+        self.artists = artists
+        self.albums = albums
+        self.tracks = tracks
+        self.playlists = playlists
+    }
+
+    public var isEmpty: Bool {
+        artists.isEmpty && albums.isEmpty && tracks.isEmpty && playlists.isEmpty
     }
 }
 
@@ -74,6 +140,39 @@ public struct Playlist: Hashable, Codable, Identifiable, Sendable {
         self.title = title
         self.trackCount = trackCount
         self.artwork = artwork
+    }
+}
+
+extension Playlist {
+    /// The favorite songs. The server has no playlist for them, only a mark on each song.
+    public static func favorites(serverID: String, trackCount: Int) -> Playlist {
+        Playlist(
+            id: ItemID(serverID: serverID, itemID: ItemID.favorites), title: "Favorite Songs", trackCount: trackCount
+        )
+    }
+
+    public var isFavorites: Bool { id.isFavorites }
+}
+
+extension ItemID {
+    /// Not an id that a server would use.
+    fileprivate static let favorites = "favorites"
+
+    /// Whether this is the playlist of favorite songs.
+    public var isFavorites: Bool { itemID == Self.favorites }
+}
+
+/// What the full player shows beyond the track itself.
+public struct TrackDetails: Hashable, Sendable {
+    /// Of the file on the server, in bits per second.
+    public var bitrate: Int?
+    public var hasLyrics: Bool
+    public var isFavorite: Bool
+
+    public init(bitrate: Int?, hasLyrics: Bool, isFavorite: Bool) {
+        self.bitrate = bitrate
+        self.hasLyrics = hasLyrics
+        self.isFavorite = isFavorite
     }
 }
 

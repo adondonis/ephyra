@@ -3,20 +3,18 @@ import Observation
 
 /// In the order Home shows them.
 public enum HomeSection: String, CaseIterable, Codable, Identifiable, Sendable {
-    case recentlyPlayed, recentlyAdded, mostPlayed, playlists, favorites
+    case recentlyPlayed, recentlyAdded, mostPlayed, playlists
 
     public var id: Self { self }
 }
 
 public enum HomeItem: Hashable, Codable, Identifiable, Sendable {
     case album(Album)
-    case track(Track)
     case playlist(Playlist)
 
     public var id: ItemID {
         switch self {
         case .album(let album): album.id
-        case .track(let track): track.id
         case .playlist(let playlist): playlist.id
         }
     }
@@ -24,7 +22,6 @@ public enum HomeItem: Hashable, Codable, Identifiable, Sendable {
     public var title: String {
         switch self {
         case .album(let album): album.title
-        case .track(let track): track.title
         case .playlist(let playlist): playlist.title
         }
     }
@@ -32,7 +29,6 @@ public enum HomeItem: Hashable, Codable, Identifiable, Sendable {
     public var artwork: Artwork? {
         switch self {
         case .album(let album): album.artwork
-        case .track(let track): track.artwork
         case .playlist(let playlist): playlist.artwork
         }
     }
@@ -114,10 +110,6 @@ public final class HomeModel {
             return try await repository.albums(Self.albumsByPlayCount(tracks, limit: limit)).map(HomeItem.album)
         case .playlists:
             return try await repository.playlists(offset: 0, limit: limit).items.map(HomeItem.playlist)
-        case .favorites:
-            async let albums = repository.favoriteAlbums(offset: 0, limit: limit)
-            async let tracks = repository.favoriteTracks(offset: 0, limit: limit)
-            return try await albums.items.map(HomeItem.album) + tracks.items.map(HomeItem.track)
         }
     }
 

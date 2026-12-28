@@ -7,26 +7,40 @@ struct RootView: View {
     var body: some View {
         #if DEBUG
         if DemoRepository.isEnabled {
-            HomeView(repository: DemoRepository(), cacheDirectory: .temporaryDirectory.appending(path: "Demo")) {}
+            SignedInView(
+                repository: DemoRepository(), cacheDirectory: .temporaryDirectory.appending(path: "Demo"),
+                dataDirectory: .temporaryDirectory.appending(path: "DemoData"),
+                findsLyricsOnline: false
+            ) {}
         } else {
-            content
+            animatedContent
         }
         #else
-        content
+        animatedContent
         #endif
+    }
+
+    /// Fades between accounts and signing in.
+    private var animatedContent: some View {
+        ZStack { content }
+            .animation(Motion.tap, value: accounts.session?.account.id)
+            .animation(Motion.tap, value: accounts.activeAccount?.id)
     }
 
     @ViewBuilder private var content: some View {
         if let session = accounts.session {
             // A new identity per account, so nothing from the previous one stays on screen.
-            HomeView(repository: session, cacheDirectory: accounts.cacheDirectory(for: session.account.id)) {
+            SignedInView(
+                repository: session, cacheDirectory: accounts.cacheDirectory(for: session.account.id),
+                dataDirectory: accounts.dataDirectory(for: session.account.id)
+            ) {
                 accounts.sessionExpired(session)
             }
             .id(session.account.id)
         } else if let account = accounts.activeAccount {
             NavigationStack {
                 SignInView(server: account.server, serverName: account.server.displayName, username: account.username)
-                    .toolbar { AccountsButton() }
+                    .toolbar { AccountsToolbar() }
             }
             .id(account.id)
         } else {

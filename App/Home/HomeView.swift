@@ -1,5 +1,4 @@
 import EphyraCore
-import EphyraPlatform
 import SwiftUI
 
 struct HomeView: View {
@@ -7,17 +6,18 @@ struct HomeView: View {
     private let onUnauthorized: () -> Void
 
     @Environment(\.scenePhase) private var scenePhase
+    @Binding private var path: NavigationPath
     @State private var home: HomeModel
-    @State private var artwork: ArtworkSource
 
-    init(repository: any MusicRepository, cacheDirectory: URL, onUnauthorized: @escaping () -> Void) {
+    init(
+        repository: any MusicRepository, cacheDirectory: URL, path: Binding<NavigationPath>,
+        onUnauthorized: @escaping () -> Void
+    ) {
         self.repository = repository
         self.onUnauthorized = onUnauthorized
+        _path = path
         _home = State(initialValue: HomeModel(
             repository: repository, cacheFile: cacheDirectory.appending(path: "home.json")
-        ))
-        _artwork = State(initialValue: ArtworkSource(
-            repository: repository, loader: ArtworkLoader(directory: cacheDirectory.appending(path: "Artwork"))
         ))
     }
 
@@ -36,7 +36,7 @@ struct HomeView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 32) {
                     if let refreshFailure, let message = errorMessage(for: refreshFailure) {
@@ -58,19 +58,15 @@ struct HomeView: View {
                 }
                 .padding(.vertical)
             }
+            .scrollingMovesTabBar()
             .overlay { emptyState }
             .navigationTitle("Home")
-            .toolbar { AccountsButton() }
-            .navigationDestination(for: HomeSection.self) { section in
-                if section == .playlists {
-                    PlaylistsView(repository: repository)
-                } else {
-                    FavoritesView(repository: repository)
-                }
-            }
+            // On one line with the account button.
+            .toolbarTitleDisplayMode(.inlineLarge)
+            .toolbar { AccountsToolbar() }
+            .musicDestinations(repository: repository)
             .refreshable { await home.refresh() }
         }
-        .environment(artwork)
         // Refreshes on launch and whenever the app comes back to the front.
         .task(id: scenePhase) {
             if scenePhase == .active {

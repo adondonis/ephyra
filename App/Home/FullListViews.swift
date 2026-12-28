@@ -9,61 +9,42 @@ struct PlaylistsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            CardGrid(items: playlists.items.map(HomeItem.playlist))
-                .padding()
-            PagerFooter(pager: playlists)
-        }
-        .navigationTitle("Playlists")
+        PagedGrid(pager: playlists, empty: "No Playlists", item: HomeItem.playlist)
+            .navigationTitle("Playlists")
+            .toolbarTitleDisplayMode(.large)
     }
 }
 
-struct FavoritesView: View {
-    @State private var albums: Pager<Album>
-    @State private var tracks: Pager<Track>
-
-    init(repository: any MusicRepository) {
-        _albums = State(initialValue: Pager { try await repository.favoriteAlbums(offset: $0, limit: 50) })
-        _tracks = State(initialValue: Pager { try await repository.favoriteTracks(offset: $0, limit: 50) })
-    }
+/// A page of cards that loads more while scrolling.
+struct PagedGrid<Item: Sendable>: View {
+    let pager: Pager<Item>
+    let empty: LocalizedStringKey
+    let item: (Item) -> HomeItem
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                if !albums.items.isEmpty {
-                    header("Albums")
-                    CardGrid(items: albums.items.map(HomeItem.album))
-                }
-                PagerFooter(pager: albums)
-                // Songs come after the last album, so they wait until all albums are there.
-                if albums.nextOffset == nil {
-                    if !tracks.items.isEmpty {
-                        header("Songs")
-                        CardGrid(items: tracks.items.map(HomeItem.track))
-                    }
-                    PagerFooter(pager: tracks)
-                }
+            // Lazy, or the footer would load every page at once.
+            LazyVStack(spacing: 16) {
+                CardGrid(items: pager.items.map(item))
+                PagerFooter(pager: pager)
             }
             .padding()
         }
-        .navigationTitle("Favorites")
-    }
-
-    private func header(_ title: LocalizedStringKey) -> some View {
-        Text(title)
-            .font(.title2.bold())
-            .accessibilityAddTraits(.isHeader)
+        .scrollingMovesTabBar()
+        .overlay {
+            if pager.isEmpty { ContentUnavailableView(empty, systemImage: "music.note") }
+        }
     }
 }
 
-private struct CardGrid: View {
+struct CardGrid: View {
     let items: [HomeItem]
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16, alignment: .top)], spacing: 20) {
             // By position: an item can turn up twice if the list changes between two pages.
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                MusicCard(item: item)
+                MusicCardLink(item: item)
             }
         }
     }
@@ -73,6 +54,8 @@ private struct CardGrid: View {
 struct PagerFooter<Item: Sendable>: View {
     let pager: Pager<Item>
 
+    @Environment(\.signInExpired) private var signInExpired
+
     var body: some View {
         if let failure = pager.failure {
             VStack {
@@ -81,10 +64,20 @@ struct PagerFooter<Item: Sendable>: View {
                 Button("Try Again") { Task { await pager.loadMore() } }
             }
             .frame(maxWidth: .infinity)
+            .onAppear {
+                if case JellyfinError.unauthorized = failure { signInExpired() }
+            }
         } else if let nextOffset = pager.nextOffset {
             ProgressView()
                 .frame(maxWidth: .infinity)
-                .task(id: nextOffset) { await pager.loadMore() }
+                .task { await pager.loadMore() }
+                // A list may otherwise reuse the finished spinner without animating it.
+                .id(nextOffset)
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Call when the server rejects the token. The account then has to sign in again.
+    @Entry var signInExpired: () -> Void = {}
 }

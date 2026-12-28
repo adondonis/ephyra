@@ -13,10 +13,13 @@ public struct Account: Hashable, Codable, Identifiable, Sendable {
     public let id: ID
     public var server: ServerAddress
     public var username: String
+    /// Changes whenever the profile picture does. Nil without a picture.
+    public var imageTag: String?
 
-    public init(id: ID, server: ServerAddress, username: String) {
+    public init(id: ID, server: ServerAddress, username: String, imageTag: String? = nil) {
         self.id = id
         self.server = server
         self.username = username
+        self.imageTag = imageTag
     }
 }

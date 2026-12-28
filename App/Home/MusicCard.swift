@@ -1,13 +1,41 @@
 import EphyraCore
 import SwiftUI
 
+/// A card that opens its album or playlist.
+struct MusicCardLink: View {
+    let item: HomeItem
+    /// Called before the page opens.
+    var onOpen: ((HomeItem) -> Void)?
+
+    @Environment(\.openPage) private var openPage
+
+    var body: some View {
+        link
+            .buttonStyle(PressableStyle())
+            .contextMenu { PinButton(item: item) }
+    }
+
+    @ViewBuilder private var link: some View {
+        if let onOpen {
+            Button {
+                onOpen(item)
+                openPage(item)
+            } label: {
+                MusicCard(item: item)
+            }
+        } else {
+            NavigationLink(value: item) { MusicCard(item: item) }
+        }
+    }
+}
+
 /// Artwork with a title and one line of detail below.
 struct MusicCard: View {
     let item: HomeItem
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            ArtworkView(artwork: item.artwork)
+            ArtworkView(artwork: item.artwork, isFavorites: item.id.isFavorites)
                 .padding(.bottom, 6)
             Text(item.title)
             if let subtitle = item.subtitle {
@@ -36,9 +64,17 @@ extension HomeItem {
     var subtitle: String? {
         switch self {
         case .album(let album): album.artist
-        case .track(let track): track.artist
         case .playlist(let playlist):
-            playlist.trackCount.map { String(AttributedString(localized: "^[\($0) song](inflect: true)").characters) }
+            playlist.trackCount.map(songCount)
+        }
+    }
+}
+
+extension Track {
+    /// What the track knows about its album.
+    var album: Album? {
+        albumID.map {
+            Album(id: $0, title: albumTitle ?? "", artist: albumArtist, isFavorite: false, artwork: artwork)
         }
     }
 }

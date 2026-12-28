@@ -7,23 +7,12 @@ struct ShelfView: View {
     let shelf: Shelf
     let retry: () async -> Void
 
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    private var cardWidth: CGFloat {
-        sizeClass == .regular ? 200 : 160
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
                 .padding(.horizontal)
             if let items = shelf.items {
-                row {
-                    ForEach(items) { item in
-                        MusicCard(item: item)
-                            .frame(width: cardWidth)
-                    }
-                }
+                CardRow(items: items)
             } else if let failure = shelf.failure {
                 HStack {
                     Text(errorMessage(for: failure) ?? "")
@@ -33,22 +22,18 @@ struct ShelfView: View {
                 }
                 .padding(.horizontal)
             } else {
-                row {
-                    ForEach(0..<6, id: \.self) { _ in
-                        MusicCard.placeholder
-                            .frame(width: cardWidth)
-                    }
-                }
-                .scrollDisabled(true)
+                CardRow(items: nil)
+                    .scrollDisabled(true)
                 .accessibilityElement()
                 .accessibilityLabel("Loading")
             }
         }
+        .animation(Motion.detail, value: shelf.items == nil)
     }
 
     @ViewBuilder private var header: some View {
-        if section.hasFullList, shelf.items != nil {
-            NavigationLink(value: section) {
+        if let fullList = section.fullList, shelf.items != nil {
+            NavigationLink(value: fullList) {
                 HStack(spacing: 4) {
                     Text(section.title)
                     Image(systemName: "chevron.forward")
@@ -66,11 +51,31 @@ struct ShelfView: View {
                 .accessibilityAddTraits(.isHeader)
         }
     }
+}
 
-    private func row(@ViewBuilder cards: () -> some View) -> some View {
+/// Cards side by side that scroll horizontally.
+struct CardRow: View {
+    /// Nil shows placeholders.
+    let items: [HomeItem]?
+    var onOpen: ((HomeItem) -> Void)?
+
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        let width: CGFloat = sizeClass == .regular ? 200 : 160
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: 16) {
-                cards()
+                if let items {
+                    ForEach(items) { item in
+                        MusicCardLink(item: item, onOpen: onOpen)
+                            .frame(width: width)
+                    }
+                } else {
+                    ForEach(0..<6, id: \.self) { _ in
+                        MusicCard.placeholder
+                            .frame(width: width)
+                    }
+                }
             }
             .scrollTargetLayout()
         }
@@ -87,12 +92,14 @@ extension HomeSection {
         case .recentlyAdded: "Recently Added"
         case .mostPlayed: "Most Played"
         case .playlists: "Playlists"
-        case .favorites: "Favorites"
         }
     }
 
     /// The other sections only ever show their first items.
-    var hasFullList: Bool {
-        self == .playlists || self == .favorites
+    var fullList: LibrarySection? {
+        switch self {
+        case .playlists: .playlists
+        case .recentlyPlayed, .recentlyAdded, .mostPlayed: nil
+        }
     }
 }

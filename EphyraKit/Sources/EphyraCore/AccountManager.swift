@@ -12,6 +12,7 @@ public final class AccountManager {
     /// The device ID in here stays the same for as long as the app is installed.
     public let identity: ClientIdentity
 
+    private let directory: URL
     private let file: URL
     private let caches: URL
     private let tokens: any TokenStore
@@ -21,6 +22,7 @@ public final class AccountManager {
     public init(
         directory: URL, caches: URL, tokens: any TokenStore, client: String, device: String, version: String
     ) {
+        self.directory = directory
         file = directory.appending(path: "accounts.json")
         self.caches = caches
         self.tokens = tokens
@@ -55,13 +57,45 @@ public final class AccountManager {
         try? save()
     }
 
+    /// The active account's profile picture, if it has one.
+    public var profileImageURL: URL? {
+        guard let session, let tag = activeAccount?.imageTag else { return nil }
+        return session.profileImageURL(tag: tag)
+    }
+
+    /// Finds out whether the active account's profile picture has changed.
+    public func refreshProfileImage() async {
+        guard let session else { return }
+        do {
+            setImageTag(try await session.imageTag(), for: session.account.id)
+        } catch {
+            // Keep the picture there is, for example while offline.
+        }
+    }
+
+    func setImageTag(_ tag: String?, for id: Account.ID) {
+        guard let index = accounts.firstIndex(where: { $0.id == id }), accounts[index].imageTag != tag else { return }
+        accounts[index].imageTag = tag
+        if activeAccount?.id == id { activeAccount?.imageTag = tag }
+        try? save()
+    }
+
     /// Where to keep an account's cached data. Signing out deletes it.
     public func cacheDirectory(for id: Account.ID) -> URL {
+        caches.appending(path: Self.folderName(for: id))
+    }
+
+    /// Where to keep what an account cannot load again. Signing out deletes it too.
+    public func dataDirectory(for id: Account.ID) -> URL {
+        directory.appending(path: Self.folderName(for: id))
+    }
+
+    private static func folderName(for id: Account.ID) -> String {
         // The IDs come from a server, so nothing in them may be read as a path.
         let name = [id.serverID, id.userID]
             .map { $0.filter { $0.isASCII && ($0.isLetter || $0.isNumber) } }
             .joined(separator: "-")
-        return caches.appending(path: "Account-\(name)")
+        return "Account-\(name)"
     }
 
     /// Forgets the account at once, then revokes its token if the server can be reached.
@@ -76,6 +110,7 @@ public final class AccountManager {
         }
         try? save()
         try? FileManager.default.removeItem(at: cacheDirectory(for: id))
+        try? FileManager.default.removeItem(at: dataDirectory(for: id))
 
         try? await ending?.signOut()
     }

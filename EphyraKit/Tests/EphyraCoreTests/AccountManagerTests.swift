@@ -59,6 +59,20 @@ final class AccountManagerTests {
         #expect(relaunched.session?.account.username == "alice")
     }
 
+    @Test func relaunchRemembersTheProfilePicture() async throws {
+        let manager = launch()
+        try manager.add(signIn("alice"))
+        #expect(manager.profileImageURL == nil)
+        manager.setImageTag("picture", for: try signIn("alice").account.id)
+
+        let relaunched = launch()
+        #expect(relaunched.profileImageURL?.query()?.contains("tag=picture") == true)
+        await relaunched.refreshProfileImage() // the server cannot be reached
+        #expect(relaunched.profileImageURL != nil)
+        relaunched.setImageTag(nil, for: try signIn("alice").account.id)
+        #expect(relaunched.profileImageURL == nil)
+    }
+
     @Test func tokenIsNotWrittenToTheAccountFile() throws {
         try launch().add(signIn("alice", token: "very-secret"))
         let saved = try String(contentsOf: directory.appending(path: "accounts.json"), encoding: .utf8)
@@ -112,6 +126,21 @@ final class AccountManagerTests {
         await manager.signOut(try signIn("alice").account.id)
         #expect(!FileManager.default.fileExists(atPath: alice.path))
         #expect(FileManager.default.fileExists(atPath: bob.path))
+    }
+
+    @Test func signOutDeletesOnlyThatAccountsData() async throws {
+        let manager = launch()
+        let alice = try signIn("alice"), bob = try signIn("bob")
+        for signIn in [alice, bob] {
+            try manager.add(signIn)
+            try FileManager.default.createDirectory(
+                at: manager.dataDirectory(for: signIn.account.id), withIntermediateDirectories: true
+            )
+        }
+        await manager.signOut(alice.account.id)
+        #expect(!FileManager.default.fileExists(atPath: manager.dataDirectory(for: alice.account.id).path))
+        #expect(FileManager.default.fileExists(atPath: manager.dataDirectory(for: bob.account.id).path))
+        #expect(launch().accounts.map(\.id) == [bob.account.id])
     }
 
     @Test func cacheDirectoryCannotEscape() {
