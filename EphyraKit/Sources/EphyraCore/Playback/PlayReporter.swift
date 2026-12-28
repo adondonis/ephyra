@@ -13,6 +13,8 @@ final class PlayReporter {
     private var duration: TimeInterval = 0
     private var sessionID = ""
     private var stage = Stage.waiting
+    /// Whether enough of the track was heard for the server to know about it.
+    private(set) var wasHeard = false
     /// Seconds actually heard. Skipped parts do not count.
     private var listened: TimeInterval = 0
     private var lastPosition: TimeInterval = 0
@@ -45,6 +47,7 @@ final class PlayReporter {
         self.track = track.id
         duration = track.duration.map { $0 / .seconds(1) } ?? 0
         lastPosition = 0
+        wasHeard = false
         startOver()
     }
 
@@ -101,6 +104,7 @@ final class PlayReporter {
         var sent: PlaybackEvent?
         if stage == .waiting, listened >= min(Self.startDelay, playedThreshold) {
             stage = .started
+            wasHeard = true
             send(.started, at: position, isPaused: false)
             sent = .started
         }

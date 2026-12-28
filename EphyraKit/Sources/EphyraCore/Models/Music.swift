@@ -168,11 +168,14 @@ public struct TrackDetails: Hashable, Sendable {
     public var bitrate: Int?
     public var hasLyrics: Bool
     public var isFavorite: Bool
+    /// The first one, if there are several. Only their name is known, not their photo.
+    public var artist: Artist?
 
-    public init(bitrate: Int?, hasLyrics: Bool, isFavorite: Bool) {
+    public init(bitrate: Int?, hasLyrics: Bool, isFavorite: Bool, artist: Artist? = nil) {
         self.bitrate = bitrate
         self.hasLyrics = hasLyrics
         self.isFavorite = isFavorite
+        self.artist = artist
     }
 }
 

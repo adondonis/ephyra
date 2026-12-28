@@ -6,6 +6,11 @@ import SwiftUI
 struct SignedInView: View {
     typealias Repository = MusicRepository & PlaybackSource
 
+    /// A song or album to add to a playlist.
+    private struct PlaylistRequest: Identifiable {
+        let id: ItemID
+    }
+
     private let repository: any Repository
     private let cacheDirectory: URL
     private let onUnauthorized: () -> Void
@@ -20,6 +25,7 @@ struct SignedInView: View {
     @State private var transition = PlayerTransition()
     @State private var tabBar = TabBarState()
     @State private var tab = AppTab.home
+    @State private var playlistRequest: PlaylistRequest?
     /// The pages open in each tab.
     @State private var paths: [AppTab: NavigationPath] = [:]
     @Environment(AccountManager.self) private var accounts
@@ -98,6 +104,11 @@ struct SignedInView: View {
                     .transition(.identity)
             }
         }
+        .sheet(item: $playlistRequest) { request in
+            PlaylistPicker(item: request.id, repository: repository)
+                // Like the player below it.
+                .preferredColorScheme(transition.isOpen ? .dark : nil)
+        }
         // For the status bar. Only once the player hides the rest of the app.
         .preferredColorScheme(transition.isSettledOpen ? .dark : nil)
         .onChange(of: reduceMotion, initial: true) {
@@ -113,6 +124,7 @@ struct SignedInView: View {
         .environment(favorites)
         .environment(pins)
         .environment(\.openPage, open)
+        .environment(\.addToPlaylist) { playlistRequest = PlaylistRequest(id: $0) }
         .environment(\.signInExpired, onUnauthorized)
         .task(id: scenePhase) {
             if scenePhase == .active { await accounts.refreshProfileImage() }

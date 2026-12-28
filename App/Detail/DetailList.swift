@@ -6,10 +6,13 @@ import SwiftUI
 struct DetailList<Rows: View, More: View>: View {
     let title: String
     let subtitle: String?
+    /// Called for a tap on the subtitle. Without it, that is only text.
+    var openSubtitle: (() -> Void)?
     let detail: String?
     var overview: String?
     let artwork: Artwork?
-    var isFavorites = false
+    /// If the page shows a playlist.
+    var playlist: Playlist?
     let tracks: Pager<Track>
     @ViewBuilder let rows: Rows
     /// Shown below the tracks.
@@ -20,6 +23,8 @@ struct DetailList<Rows: View, More: View>: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var isHeaderHidden = false
     @State private var loadedBackground: Color?
+
+    private var isFavorites: Bool { playlist?.isFavorites == true }
 
     var body: some View {
         let background = isFavorites
@@ -89,7 +94,7 @@ struct DetailList<Rows: View, More: View>: View {
             Button {
                 Task {
                     await tracks.loadAll()
-                    player.shuffle(tracks.items, from: title)
+                    player.shuffle(tracks.items, from: title, playlist: playlist)
                 }
             } label: {
                 CircleLabel("Shuffle", systemImage: "shuffle")
@@ -98,7 +103,7 @@ struct DetailList<Rows: View, More: View>: View {
             Button {
                 Task {
                     await tracks.loadAll()
-                    player.play(tracks.items, from: title)
+                    player.play(tracks.items, from: title, playlist: playlist)
                 }
             } label: {
                 Label("Play", systemImage: "play.fill")
@@ -129,8 +134,15 @@ struct DetailList<Rows: View, More: View>: View {
                 .font(.title2.bold())
                 .accessibilityAddTraits(.isHeader)
             if let subtitle {
-                Text(subtitle)
-                    .font(.title3)
+                Group {
+                    if let openSubtitle {
+                        Button(subtitle, action: openSubtitle)
+                            .buttonStyle(PressableStyle())
+                    } else {
+                        Text(subtitle)
+                    }
+                }
+                .font(.title3)
             }
             if let detail, !detail.isEmpty {
                 Text(detail)

@@ -8,14 +8,14 @@ A Jellyfin music client for iPhone and iPad (iOS 26+).
 - Several saved accounts to switch between, with tokens kept in the Keychain
 - Home: Recently Played, Recently Added, Most Played and Playlists
 - Library: playlists, artists, albums, songs and genres, and a search across all of them that remembers which results were opened
-- Up to six albums and playlists pinned to the top of the library
+- Up to six albums, playlists and songs pinned to the top of the library
 - Favorite songs as a playlist, first among the playlists
 - Album pages, with a text about the album, separated by disc and with more by the same artist, and playlist pages, both colored to match their artwork
 - Artist pages with a large photo, the latest album, top songs, albums and similar artists from the library
-- Playback with a queue, shuffle, repeat, autoplay of similar music, background audio and lock screen controls, including favorites
+- Playback with a queue and a history of what was played, shuffle, repeat, autoplay of similar music, background audio and lock screen controls, including favorites
 - Mini player that shrinks into the tab bar when scrolling down
 - Lyrics from the server, Better Lyrics, lrc.red, LRCLIB or NetEase, whichever is richest, with word timing, different singers, background vocals and dots during a silence
-- Full player with audio quality, favorites, AirPlay and volume
+- Full player with audio quality, favorites, AirPlay and volume, and a menu to add a song to a playlist or start a station from it
 - The last loaded Home stays available offline
 
 **Planned**

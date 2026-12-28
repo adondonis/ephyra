@@ -13,6 +13,20 @@ func symbol(_ name: String, or fallback: String) -> String {
 extension EnvironmentValues {
     /// Opens one of the `musicDestinations` in the current tab, for places where a link does not work.
     @Entry var openPage: (any Hashable) -> Void = { _ in }
+    /// Lets the user choose a playlist for a song or album.
+    @Entry var addToPlaylist: (ItemID) -> Void = { _ in }
+}
+
+extension SearchItem {
+    /// For `openPage`. Nil for a song, which has no page and plays instead.
+    var page: (any Hashable)? {
+        switch self {
+        case .artist(let artist): artist
+        case .album(let album): HomeItem.album(album)
+        case .playlist(let playlist): HomeItem.playlist(playlist)
+        case .track: nil
+        }
+    }
 }
 
 extension View {

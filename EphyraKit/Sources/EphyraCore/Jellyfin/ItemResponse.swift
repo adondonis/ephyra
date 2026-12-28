@@ -38,12 +38,14 @@ struct ItemResponse: Decodable {
 
     struct ArtistReference: Decodable {
         let id: String
+        let name: String?
     }
 
     let id: String
     let type: String
     let name: String?
     let artists: [String]?
+    let artistItems: [ArtistReference]?
     let album: String?
     let albumId: String?
     let albumArtist: String?
@@ -85,11 +87,15 @@ struct ItemResponse: Decodable {
         )
     }
 
-    var details: TrackDetails {
+    func details(serverID: String) -> TrackDetails {
         let source = mediaSources?.first
         // The bitrate of the whole file also counts embedded artwork.
         return TrackDetails(
-            bitrate: source?.audio?.bitRate ?? source?.bitrate, hasLyrics: hasLyrics ?? false, isFavorite: userData?.isFavorite ?? false
+            bitrate: source?.audio?.bitRate ?? source?.bitrate, hasLyrics: hasLyrics ?? false,
+            isFavorite: userData?.isFavorite ?? false,
+            artist: artistItems?.first.map {
+                Artist(id: ItemID(serverID: serverID, itemID: $0.id), name: $0.name ?? "")
+            }
         )
     }
 

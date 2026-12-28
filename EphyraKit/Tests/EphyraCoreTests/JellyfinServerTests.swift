@@ -271,8 +271,9 @@ struct JellyfinServerTests {
         let playlists = try await session.playlists(offset: 0, limit: 10).items
         let album = try #require(try await session.search("Double", limit: 1).albums.first)
         let missing = ItemID(serverID: album.id.serverID, itemID: "00000000000000000000000000000001")
-        let items = try await session.items(playlists.map(\.id) + [album.id, missing])
-        #expect(Set(items) == Set(playlists.map(HomeItem.playlist) + [.album(album)]))
+        let song = try #require(try await session.search("Yankee", limit: 1).tracks.first)
+        let items = try await session.items(playlists.map(\.id) + [album.id, song.id, missing])
+        #expect(Set(items) == Set(playlists.map(SearchItem.playlist) + [.album(album), .track(song)]))
         #expect(try await session.items([]).isEmpty)
         // A pin for the favorite songs stays while there are none.
         let carol = try await self.session("carol")
@@ -320,6 +321,31 @@ struct JellyfinServerTests {
         #expect(last.nextOffset == nil)
     }
 
+    /// The playlist is private, so other tests do not see it.
+    @Test func addsToAPlaylist() async throws {
+        struct Body: Encodable { let name, userId, mediaType: String; let isPublic = false }
+        struct Created: Decodable { let id: String }
+        let session = try await session("dave")
+        let created: Created = try await session.http.post(
+            "Playlists", body: Body(name: "Mine", userId: session.account.id.userID, mediaType: "Audio")
+        )
+        let playlist = ItemID(serverID: session.account.id.serverID, itemID: created.id)
+        for title in ["Yankee", "Solo"] {
+            try await session.add(try await track(title, in: session).id, toPlaylist: playlist)
+        }
+        #expect(try await session.tracks(inPlaylist: playlist, offset: 0, limit: 10).items.map(\.title)
+            == ["Yankee", "Solo"])
+
+        let whole: Created = try await session.http.post(
+            "Playlists", body: Body(name: "Album", userId: session.account.id.userID, mediaType: "Audio")
+        )
+        let albumPlaylist = ItemID(serverID: playlist.serverID, itemID: whole.id)
+        let double = try #require(try await session.search("Double", limit: 1).albums.first)
+        try await session.add(double.id, toPlaylist: albumPlaylist)
+        #expect(try await session.tracks(inPlaylist: albumPlaylist, offset: 0, limit: 10).items.map(\.title)
+            == ["Zulu", "Mike", "Yankee", "Bravo"])
+    }
+
     // MARK: Playback
 
     private func track(_ title: String, in session: JellyfinSession) async throws -> Track {
@@ -335,7 +361,10 @@ struct JellyfinServerTests {
         let session = try await session()
         let solo = try await track("Solo", in: session).id
         let details = try await session.details(ofTrack: solo)
-        #expect(details == TrackDetails(bitrate: 64_000, hasLyrics: true, isFavorite: true))
+        let beta = try #require(try await session.artists(offset: 1, limit: 1).items.first)
+        #expect(details == TrackDetails(
+            bitrate: 64_000, hasLyrics: true, isFavorite: true, artist: Artist(id: beta.id, name: "Beta")
+        ))
         #expect(try await session.lyrics(for: solo)
             == [LyricLine(text: "First line", start: 0.5), LyricLine(text: "Second line", start: 1)])
 

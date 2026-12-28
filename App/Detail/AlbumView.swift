@@ -6,8 +6,10 @@ struct AlbumView: View {
     @State private var album: Album
     @State private var tracks: Pager<Track>
     @State private var otherAlbums: [Album] = []
+    @Environment(Player.self) private var player
     @Environment(Favorites.self) private var favorites
     @Environment(\.openPage) private var openPage
+    @Environment(\.addToPlaylist) private var addToPlaylist
 
     init(album: Album, repository: any MusicRepository) {
         self.repository = repository
@@ -16,6 +18,12 @@ struct AlbumView: View {
         _tracks = State(initialValue: Pager { _ in
             Page(items: try await repository.tracks(inAlbum: album.id), nextOffset: nil)
         })
+    }
+
+    /// Nil until the album's artist is known.
+    private var openArtist: (() -> Void)? {
+        guard let name = album.artist, let id = album.artistID else { return nil }
+        return { openPage(Artist(id: id, name: name)) }
     }
 
     private var detail: String {
@@ -30,7 +38,7 @@ struct AlbumView: View {
     var body: some View {
         let discs = Disc.grouping(tracks.items)
         DetailList(
-            title: album.title, subtitle: album.artist, detail: detail, overview: album.overview,
+            title: album.title, subtitle: album.artist, openSubtitle: openArtist, detail: detail, overview: album.overview,
             artwork: album.artwork, tracks: tracks
         ) {
             ForEach(discs) { disc in
@@ -72,12 +80,21 @@ struct AlbumView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("More", systemImage: "ellipsis") {
                     let isFavorite = favorites.contains(album)
-                    FavoriteButton(isFavorite: isFavorite) { favorites.set(!isFavorite, for: album.id) }
-                    PinButton(item: .album(album))
-                    if let artist = album.artist, let id = album.artistID {
-                        Button("Go to Artist", systemImage: "music.microphone") {
-                            openPage(Artist(id: id, name: artist))
+                    MenuControls(title: album.title, artist: album.artist, isFavorite: isFavorite) {
+                        favorites.set(!isFavorite, for: album.id)
+                    }
+                    Section {
+                        PinButton(item: .album(album))
+                        Button("Add to Playlist", systemImage: "text.badge.plus") { addToPlaylist(album.id) }
+                    }
+                    Section {
+                        Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
+                            player.playNext(tracks.items)
                         }
+                        .disabled(tracks.items.isEmpty)
+                    }
+                    if let openArtist {
+                        Section { Button("Go to Artist", systemImage: "music.microphone", action: openArtist) }
                     }
                 }
             }

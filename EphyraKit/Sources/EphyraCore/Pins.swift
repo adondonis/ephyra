@@ -1,10 +1,10 @@
 import Foundation
 import Observation
 
-/// The albums and playlists at the top of the library, in the order they were pinned.
+/// The albums, playlists and songs at the top of the library, in the order they were pinned.
 @MainActor @Observable
 public final class Pins {
-    public private(set) var items: [HomeItem]
+    public private(set) var items: [SearchItem]
 
     private let file: URL
     public static let limit = 6
@@ -14,13 +14,13 @@ public final class Pins {
     /// Starts with what `file` holds from last time.
     public init(file: URL) {
         self.file = file
-        items = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([HomeItem].self, from: $0) } ?? []
+        items = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([SearchItem].self, from: $0) } ?? []
     }
 
     public func contains(_ id: ItemID) -> Bool { items.contains { $0.id == id } }
 
     /// Does nothing if there is no room.
-    public func add(_ item: HomeItem) {
+    public func add(_ item: SearchItem) {
         guard !isFull, !contains(item.id) else { return }
         items.append(item)
         save()

@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Something that a search can find.
+/// Something that a search can find. All but artists can also be pinned.
 public enum SearchItem: Hashable, Codable, Identifiable, Sendable {
     case artist(Artist)
     case album(Album)
@@ -14,6 +14,33 @@ public enum SearchItem: Hashable, Codable, Identifiable, Sendable {
         case .album(let album): album.id
         case .track(let track): track.id
         case .playlist(let playlist): playlist.id
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .artist(let artist): artist.name
+        case .album(let album): album.title
+        case .track(let track): track.title
+        case .playlist(let playlist): playlist.title
+        }
+    }
+
+    public var artwork: Artwork? {
+        switch self {
+        case .artist(let artist): artist.artwork
+        case .album(let album): album.artwork
+        case .track(let track): track.artwork
+        case .playlist(let playlist): playlist.artwork
+        }
+    }
+}
+
+extension HomeItem {
+    public var searchItem: SearchItem {
+        switch self {
+        case .album(let album): .album(album)
+        case .playlist(let playlist): .playlist(playlist)
         }
     }
 }

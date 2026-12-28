@@ -19,6 +19,16 @@ public final class Player {
     /// Why playback stopped. Playing again retries.
     public private(set) var failure: (any Error)?
 
+    /// A track that was played before the current one.
+    public struct Heard: Identifiable, Sendable {
+        /// Tells apart two plays of the same track.
+        public let id: Int
+        public let track: Track
+    }
+
+    /// Oldest first, also from earlier queues. Leaves out tracks that were skipped at once.
+    public private(set) var history: [Heard] = []
+
     /// Whether similar music follows once the queue ends. Cannot be combined with repeating.
     public private(set) var isAutoplayOn = false
 
@@ -29,6 +39,8 @@ public final class Player {
     private let reporter: PlayReporter
     /// Whether the engine has the current track loaded.
     @ObservationIgnored private var isLoaded = false
+    /// The track that the reporter knows about.
+    @ObservationIgnored private var begun: Track?
     @ObservationIgnored private var findingSimilar: Task<Void, Never>?
     /// The list being played while the queue does not have all of it yet, and how many of its tracks were added.
     @ObservationIgnored private var rest: (list: Pager<Track>, added: Int)?
@@ -36,6 +48,7 @@ public final class Player {
 
     /// More similar tracks are fetched when fewer than this are left.
     private static let similarReserve = 5
+    static let historyLimit = 100
 
     public init(engine: any AudioEngine, source: any PlaybackSource) {
         self.engine = engine
@@ -58,28 +71,30 @@ public final class Player {
 
     // MARK: Controls
 
-    /// - Parameter source: The name of the album, playlist or list that the tracks are from.
-    public func play(_ tracks: [Track], startingAt index: Int = 0, from source: String? = nil) {
-        start(PlayQueue(tracks, startingAt: index, from: source))
+    /// - Parameters:
+    ///   - source: The name of the album, playlist or list that the tracks are from.
+    ///   - playlist: The playlist itself, if it is one.
+    public func play(_ tracks: [Track], startingAt index: Int = 0, from source: String? = nil, playlist: Playlist? = nil) {
+        start(PlayQueue(tracks, startingAt: index, from: source, playlist: playlist))
     }
 
     /// Starts at once with what the list has loaded so far. The rest joins the queue as it loads.
-    public func play(_ list: Pager<Track>, startingAt index: Int = 0, from source: String? = nil) {
-        start(PlayQueue(list.items, startingAt: index, from: source), continuingWith: list)
+    public func play(_ list: Pager<Track>, startingAt index: Int = 0, from source: String? = nil, playlist: Playlist? = nil) {
+        start(PlayQueue(list.items, startingAt: index, from: source, playlist: playlist), continuingWith: list)
     }
 
-    public func shuffle(_ tracks: [Track], from source: String? = nil) {
-        start(Self.shuffled(tracks, from: source))
+    public func shuffle(_ tracks: [Track], from source: String? = nil, playlist: Playlist? = nil) {
+        start(Self.shuffled(tracks, from: source, playlist: playlist))
     }
 
     /// Starts at once with what the list has loaded so far. The rest is mixed in as it loads.
-    public func shuffle(_ list: Pager<Track>, from source: String? = nil) {
-        start(Self.shuffled(list.items, from: source), continuingWith: list)
+    public func shuffle(_ list: Pager<Track>, from source: String? = nil, playlist: Playlist? = nil) {
+        start(Self.shuffled(list.items, from: source, playlist: playlist), continuingWith: list)
     }
 
-    private static func shuffled(_ tracks: [Track], from source: String?) -> PlayQueue? {
+    private static func shuffled(_ tracks: [Track], from source: String?, playlist: Playlist?) -> PlayQueue? {
         guard !tracks.isEmpty else { return nil }
-        var queue = PlayQueue(tracks, startingAt: .random(in: tracks.indices), from: source)
+        var queue = PlayQueue(tracks, startingAt: .random(in: tracks.indices), from: source, playlist: playlist)
         queue?.setShuffled(true)
         return queue
     }
@@ -124,6 +139,13 @@ public final class Player {
         startCurrent()
     }
 
+    /// Plays a track from the history. The queue goes on after it.
+    public func playAgain(_ id: Heard.ID) {
+        guard queue != nil, let heard = history.first(where: { $0.id == id }) else { return }
+        queue?.addNext([heard.track])
+        next()
+    }
+
     public func seek(to position: TimeInterval) {
         guard queue != nil else { return }
         self.position = min(max(position, 0), duration)
@@ -157,6 +179,39 @@ public final class Player {
         display?.update(from: self)
     }
 
+    /// Puts tracks right after the current one, or plays them if there is none.
+    public func playNext(_ tracks: [Track]) {
+        guard queue != nil else { return play(tracks) }
+        queue?.addNext(tracks)
+        display?.update(from: self)
+    }
+
+    /// Plays similar music after the current track, which goes on without interruption, instead of the queue so far.
+    /// Changes nothing if there is no similar music.
+    public func startStation() {
+        guard let entry = queue?.current else { return }
+        cancelFindingSimilar()
+        findingSimilar = Task {
+            let tracks = try? await source.similarTracks(to: entry.track.id, limit: 25)
+            guard !Task.isCancelled else { return }
+            findingSimilar = nil
+            // The queue may have moved on in the meantime.
+            guard let tracks, tracks.contains(where: { $0.id != entry.track.id }),
+                  let track = current, track.id == entry.track.id else { return findSimilar() }
+            cancelLoadingRest()
+            isAutoplayOn = true
+            queue = PlayQueue([track])
+            queue?.addSimilar(tracks)
+            display?.update(from: self)
+        }
+    }
+
+    /// Plays a track, unless it is playing already, and similar music after it.
+    public func startStation(from track: Track) {
+        if current?.id != track.id { play([track]) }
+        startStation()
+    }
+
     /// Moves a track that is still to come. Positions count from the next track.
     public func moveUpNext(from source: Int, to destination: Int) {
         queue?.moveUpNext(from: source, to: destination)
@@ -174,6 +229,8 @@ public final class Player {
         cancelFindingSimilar()
         cancelLoadingRest()
         queue = nil
+        history = []
+        begun = nil
         position = 0
         isPlaying = false
         failure = nil
@@ -199,7 +256,11 @@ public final class Player {
         self.position = position
         failure = nil
         isLoaded = true
-        if !isRetry { reporter.begin(track) }
+        if !isRetry {
+            remember()
+            begun = track
+            reporter.begin(track)
+        }
         engine.load(source.streamURL(for: track.id), at: position)
         do {
             try engine.play()
@@ -211,6 +272,14 @@ public final class Player {
         }
         loadRest()
         findSimilar()
+    }
+
+    /// Moves the last track to the history, once another one takes its place.
+    private func remember() {
+        // Repeating a track does not fill the history with it.
+        guard let begun, reporter.wasHeard, history.last?.track.id != begun.id else { return }
+        history.append(Heard(id: (history.last?.id ?? -1) + 1, track: begun))
+        if history.count > Self.historyLimit { history.removeFirst() }
     }
 
     private func loadRest() {

@@ -10,7 +10,7 @@ final class PinsTests {
         try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
     }
 
-    private func album(_ name: String, title: String? = nil) -> HomeItem {
+    private func album(_ name: String, title: String? = nil) -> SearchItem {
         .album(Album(id: ItemID(serverID: "s", itemID: name), title: title ?? name, isFavorite: false))
     }
 
@@ -23,6 +23,33 @@ final class PinsTests {
         pins.add(album("7"))
         #expect(pins.items.map(\.title) == ["1", "3", "4", "5", "6", "7"])
         #expect(Pins(file: file).items == pins.items)
+    }
+
+    @Test func songsArePinnedNextToAlbums() async {
+        func song(_ title: String) -> SearchItem {
+            .track(Track(id: ItemID(serverID: "s", itemID: "song"), title: title, isFavorite: false, playCount: 0))
+        }
+        let pins = Pins(file: file)
+        pins.add(album("a"))
+        pins.add(song("Old"))
+        #expect(Pins(file: file).items == [album("a"), song("Old")])
+        await pins.refresh(from: FakeRepository(items: [song("New"), album("a")]))
+        #expect(pins.items == [album("a"), song("New")])
+        pins.remove(song("New").id)
+        #expect(pins.items == [album("a")])
+    }
+
+    /// Before songs could be pinned, the file held only albums and playlists.
+    @Test func readsPinsFromEarlierVersions() throws {
+        let old: [HomeItem] = [
+            .album(Album(id: ItemID(serverID: "s", itemID: "a"), title: "a", isFavorite: false)),
+            .playlist(.favorites(serverID: "s", trackCount: 2)),
+        ]
+        try FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try JSONEncoder().encode(old).write(to: file)
+        #expect(Pins(file: file).items == old.map(\.searchItem))
     }
 
     @Test func refreshUpdatesAndDropsButKeepsTheOrder() async {

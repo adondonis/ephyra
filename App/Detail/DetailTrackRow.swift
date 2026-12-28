@@ -7,6 +7,8 @@ struct DetailTrackRow<Leading: View>: View {
     let index: Int
     /// The name of the album or playlist.
     let source: String
+    /// If the page shows a playlist.
+    var playlist: Playlist?
     let artist: String?
     /// Of the number or artwork, so that the separators can start at the title.
     let leadingWidth: CGFloat
@@ -14,7 +16,6 @@ struct DetailTrackRow<Leading: View>: View {
     @ViewBuilder let leading: Leading
 
     @Environment(Favorites.self) private var favorites
-    @Environment(\.openPage) private var openPage
     @ScaledMetric(relativeTo: .callout) private var lineHeight: CGFloat = 19
 
     var body: some View {
@@ -25,15 +26,15 @@ struct DetailTrackRow<Leading: View>: View {
         let isAlbum = style == .album
         let sideHeight = isAlbum ? style.padding.top * 2 + lineHeight : 44
         HStack(alignment: isAlbum ? .top : .center, spacing: 0) {
-            PlayableTrackRow(tracks: tracks, index: index, source: source, artist: artist, style: style) {
+            PlayableTrackRow(
+                tracks: tracks, index: index, source: source, artist: artist, playlist: playlist, style: style
+            ) {
                 leading.frame(minWidth: leadingWidth)
             }
             Menu("More", systemImage: "ellipsis") {
-                FavoriteButton(isFavorite: isFavorite) { favorites.set(!isFavorite, for: track.id) }
-                if !isAlbum, let album = track.album {
-                    Button("Go to Album", systemImage: "square.stack") { openPage(HomeItem.album(album)) }
-                }
+                TrackMenu(track: track, isFavorite: isFavorite) { favorites.set(!isFavorite, for: track.id) }
             }
+            .menuOrder(.fixed)
             .labelStyle(.iconOnly)
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
@@ -68,6 +69,59 @@ struct FavoriteButton: View {
             Button("Remove from Favorites", systemImage: "star.slash", action: action)
         } else {
             Button("Add to Favorites", systemImage: "star", action: action)
+        }
+    }
+}
+
+/// The menu of a song.
+struct TrackMenu: View {
+    let track: Track
+    let isFavorite: Bool
+    let toggleFavorite: () -> Void
+
+    @Environment(Player.self) private var player
+    @Environment(\.addToPlaylist) private var addToPlaylist
+
+    var body: some View {
+        Group {
+            MenuControls(
+                title: track.title, artist: track.artist, isFavorite: isFavorite, toggleFavorite: toggleFavorite
+            )
+            Section {
+                PinButton(item: .track(track))
+                Button("Add to Playlist", systemImage: "text.badge.plus") { addToPlaylist(track.id) }
+            }
+            Section {
+                Button("Create Station", systemImage: "dot.radiowaves.left.and.right") {
+                    player.startStation(from: track)
+                }
+            }
+        }
+        // The buttons that open the menu show only an icon.
+        .labelStyle(.titleAndIcon)
+    }
+}
+
+/// The buttons side by side at the top of the menu of a song or album.
+struct MenuControls: View {
+    let title: String
+    let artist: String?
+    let isFavorite: Bool
+    let toggleFavorite: () -> Void
+
+    var body: some View {
+        ControlGroup {
+            // Holds its place until the app can download music.
+            Button("Download", systemImage: "arrow.down.circle") {}
+                .disabled(true)
+            Button(
+                isFavorite ? "Unfavorite" : "Favorite", systemImage: isFavorite ? "star.fill" : "star",
+                action: toggleFavorite
+            )
+            // Only words, because a link to the user's server would be of no use to anyone else.
+            ShareLink(item: [title, artist].compactMap(\.self).joined(separator: " – ")) {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
         }
     }
 }

@@ -27,9 +27,10 @@ final class FakeEngine: AudioEngine {
 
 private final class FakeSource: PlaybackSource {
     let log = Mutex<[String]>([])
+    let hasSimilar = Mutex(true)
     func streamURL(for track: ItemID) -> URL { URL(string: "https://example.com/\(track.itemID)")! }
     func similarTracks(to track: ItemID, limit: Int) async throws -> [Track] {
-        [track.itemID, "x", "y"].flatMap { tracks($0) }
+        (hasSimilar.withLock { $0 } ? [track.itemID, "x", "y"] : [track.itemID]).flatMap { tracks($0) }
     }
     func report(_ report: PlaybackReport) async throws {
         log.withLock { $0.append("\(report.event) \(report.track.itemID) \(Int(report.position))"
@@ -128,6 +129,83 @@ struct PlayQueueTests {
         queue.setShuffled(false)
         #expect(titles(queue) == ["a", "b", "c", "d", "e", "f", "g"])
         #expect(queue.current.track.title == heard[1])
+    }
+
+    @Test func nextTracksComeRightAfterTheCurrentOne() throws {
+        let playlist = Playlist(id: ItemID(serverID: "s", itemID: "p"), title: "Mix")
+        var queue = try #require(PlayQueue(tracks("a", "b", "c"), startingAt: 1, playlist: playlist))
+        queue.addNext(tracks("n", "m"))
+        #expect(titles(queue) == ["a", "b", "n", "m", "c"])
+        #expect(Set(queue.entries.map(\.id)).count == 5)
+        #expect(queue.currentPlaylist == playlist)
+        _ = queue.moveToNext()
+        #expect(queue.currentPlaylist == nil) // n is not in it
+        queue.move(to: 2)
+        #expect(queue.currentPlaylist == playlist)
+    }
+
+    @Test func nextTracksStayAfterTheCurrentOneWhenShufflingIsUndone() throws {
+        var queue = try #require(PlayQueue(tracks("a", "b", "c", "d"), startingAt: 1))
+        queue.setShuffled(true)
+        queue.addNext(tracks("n", "m"))
+        #expect(Array(titles(queue).prefix(3)) == ["b", "n", "m"])
+        queue.setShuffled(false)
+        #expect(titles(queue) == ["a", "b", "n", "m", "c", "d"])
+    }
+
+    private func runs(_ queue: PlayQueue) -> [String] {
+        queue.upNextRuns.map { "\($0.origin): " + $0.entries.map(\.track.title).joined() }
+    }
+
+    @Test func upNextIsDividedByOrigin() throws {
+        var queue = try #require(PlayQueue(tracks("a", "b", "c")))
+        queue.addSimilar(tracks("x", "y"))
+        #expect(runs(queue) == ["source: bc", "similar: xy"])
+        _ = queue.moveToNext()
+        queue.addNext(tracks("n", "m"))
+        #expect(runs(queue) == ["next: nm", "source: c", "similar: xy"])
+        _ = queue.moveToNext()
+        #expect(runs(queue) == ["next: m", "source: c", "similar: xy"])
+        // Back at the start, the added tracks are in the middle of the others.
+        queue.move(to: 0)
+        #expect(runs(queue) == ["source: b", "next: nm", "source: c", "similar: xy"])
+    }
+
+    @Test func shufflingLeavesAddedTracksNext() throws {
+        var queue = try #require(PlayQueue(tracks("a", "b", "c", "d", "e")))
+        queue.addNext(tracks("n", "m", "o"))
+        _ = queue.moveToNext()
+        _ = queue.moveToNext()
+        queue.setShuffled(true)
+        #expect(queue.current.track.title == "m")
+        #expect(Array(titles(queue).prefix(3)) == ["n", "m", "o"]) // n was heard already.
+        #expect(titles(queue).suffix(5).sorted() == ["a", "b", "c", "d", "e"])
+        queue.addChosen(tracks("f", "g"))
+        #expect(queue.upNext.first?.track.title == "o")
+        #expect(queue.upNextRuns.map(\.origin) == [.next, .source])
+        queue.setShuffled(false)
+        #expect(titles(queue) == ["a", "n", "m", "o", "b", "c", "d", "e", "f", "g"])
+        #expect(queue.current.track.title == "m")
+    }
+
+    @Test func nextTracksComeBeforeSimilarOnes() throws {
+        var queue = try #require(PlayQueue(tracks("a")))
+        queue.addSimilar(tracks("x", "y"))
+        _ = queue.moveToNext()
+        queue.addNext(tracks("n"))
+        #expect(titles(queue) == ["a", "x", "n", "y"])
+        queue.removeSimilar()
+        #expect(titles(queue) == ["a", "x", "n"])
+    }
+
+    @Test func onlyChosenTracksAreFromThePlaylist() throws {
+        let playlist = Playlist(id: ItemID(serverID: "s", itemID: "p"), title: "Mix")
+        var queue = try #require(PlayQueue(tracks("a"), from: "Mix", playlist: playlist))
+        queue.addSimilar(tracks("x"))
+        #expect(queue.currentPlaylist == playlist)
+        _ = queue.moveToNext()
+        #expect(queue.currentPlaylist == nil)
+        #expect(try #require(PlayQueue(tracks("a"), from: "Album")).currentPlaylist == nil)
     }
 
     @Test func favoriteChangesEveryEntryOfTheTrack() throws {
@@ -245,7 +323,8 @@ struct PlayerTests {
     @Test func playsBeforeTheWholeListHasLoaded() async {
         let list = SlowList("a", "b", "c", "d", "e")
         await list.pager.loadMore()
-        player.play(list.pager, startingAt: 1, from: "Artist")
+        let playlist = Playlist(id: ItemID(serverID: "s", itemID: "p"), title: "Mix")
+        player.play(list.pager, startingAt: 1, from: "Mix", playlist: playlist)
         // Without waiting for anything.
         #expect(engine.loaded == ["b"])
         #expect(player.isPlaying)
@@ -259,6 +338,7 @@ struct PlayerTests {
         #expect(engine.loaded == ["b"]) // The song was not interrupted.
         player.next()
         #expect(player.current?.title == "c")
+        #expect(player.queue?.currentPlaylist == playlist)
     }
 
     @Test func shufflesBeforeTheWholeListHasLoaded() async {
@@ -317,6 +397,131 @@ struct PlayerTests {
         await player.finishLoadingRest()
         #expect(queued == ["a", "b", "c", "d", "e", "f"])
         #expect(list.requests == [0, 2, 4])
+    }
+
+    @Test func thePlaylistIsKnownUntilSimilarMusicStarts() async {
+        let favorites = Playlist.favorites(serverID: "s", trackCount: 1)
+        player.shuffle(tracks("a"), from: favorites.title, playlist: favorites)
+        #expect(player.queue?.currentPlaylist == favorites)
+        player.setAutoplay(true)
+        await player.finishFindingSimilar()
+        #expect(player.queue?.currentPlaylist == favorites)
+        player.next()
+        #expect(player.current?.title == "x")
+        #expect(player.queue?.currentPlaylist == nil)
+        player.previous()
+        #expect(player.queue?.currentPlaylist == favorites)
+        // Something else, such as an album, forgets the playlist.
+        player.play(tracks("b"), from: "Album")
+        #expect(player.queue?.currentPlaylist == nil)
+    }
+
+    private var heard: [String] { player.history.map(\.track.title) }
+
+    @Test func historyHasWhatWasHeard() {
+        player.play(tracks("a", "b", "c", "d"))
+        #expect(heard.isEmpty)
+        listen(to: 10)
+        player.next()
+        player.next() // b was skipped at once.
+        listen(to: 10)
+        engine.onEvent?(.finished)
+        #expect(heard == ["a", "c"])
+        listen(to: 10)
+        player.play(tracks("x")) // Another queue goes on with it.
+        #expect(heard == ["a", "c", "d"])
+        #expect(Set(player.history.map(\.id)).count == 3)
+        player.stop()
+        #expect(heard.isEmpty)
+    }
+
+    @Test func repeatingATrackIsInTheHistoryOnce() {
+        player.play(tracks("a", "b"))
+        player.setRepeatMode(.one)
+        for _ in 0..<3 {
+            listen(to: 100)
+            engine.onEvent?(.finished)
+        }
+        #expect(heard == ["a"])
+    }
+
+    @Test func historyHasALimit() {
+        player.play((0...Player.historyLimit + 5).flatMap { tracks("\($0)") })
+        for _ in 0..<Player.historyLimit + 5 {
+            listen(to: 3)
+            player.next()
+        }
+        #expect(player.history.count == Player.historyLimit)
+        #expect(heard.first == "5")
+    }
+
+    @Test func playingFromTheHistoryGoesOnWithTheQueue() throws {
+        player.play(tracks("a", "b", "c"))
+        listen(to: 10)
+        player.next()
+        listen(to: 10)
+        player.playAgain(try #require(player.history.first).id)
+        #expect(player.current?.title == "a")
+        #expect(heard == ["a", "b"])
+        #expect(player.queue?.upNext.map(\.track.title) == ["c"])
+        player.next()
+        #expect(player.current?.title == "c")
+    }
+
+    @Test func playNextStartsOnlyIfThereIsNoQueue() {
+        player.playNext(tracks("a", "b"))
+        #expect(player.isPlaying)
+        #expect(queued == ["a", "b"])
+        player.playNext(tracks("n"))
+        #expect(queued == ["a", "n", "b"])
+        #expect(engine.loaded == ["a"])
+        engine.onEvent?(.finished)
+        #expect(engine.loaded == ["a", "n"])
+    }
+
+    @Test func stationReplacesTheQueueWithoutInterrupting() async {
+        let playlist = Playlist(id: ItemID(serverID: "s", itemID: "p"), title: "Mix")
+        player.play(tracks("a", "b", "c"), startingAt: 1, from: "Mix", playlist: playlist)
+        player.setRepeatMode(.all)
+        player.startStation()
+        await player.finishFindingSimilar()
+        #expect(queued == ["b", "x", "y"])
+        #expect(player.current?.title == "b")
+        #expect(engine.loaded == ["b"])
+        #expect(player.isPlaying)
+        #expect(player.isAutoplayOn)
+        #expect(player.queue?.repeatMode == .off)
+        #expect(player.queue?.currentPlaylist == nil)
+    }
+
+    @Test func stationFromAnotherTrackPlaysIt() async {
+        player.play(tracks("a", "b"))
+        player.startStation(from: tracks("c")[0])
+        #expect(engine.loaded == ["a", "c"])
+        await player.finishFindingSimilar()
+        #expect(queued == ["c", "x", "y"])
+        // The one that is playing just goes on.
+        player.startStation(from: tracks("c")[0])
+        await player.finishFindingSimilar()
+        #expect(engine.loaded == ["a", "c"])
+    }
+
+    @Test func stationKeepsTheQueueIfNothingIsSimilar() async {
+        source.hasSimilar.withLock { $0 = false }
+        player.play(tracks("a", "b"))
+        player.startStation()
+        await player.finishFindingSimilar()
+        #expect(queued == ["a", "b"])
+        #expect(!player.isAutoplayOn)
+    }
+
+    @Test func stationIsForgottenOnceAnotherSongPlays() async {
+        player.play(tracks("a", "b"))
+        player.startStation()
+        player.next()
+        await player.finishFindingSimilar()
+        #expect(queued == ["a", "b"])
+        #expect(player.current?.title == "b")
     }
 
     @Test func similarMusicWaitsForTheWholeList() async {

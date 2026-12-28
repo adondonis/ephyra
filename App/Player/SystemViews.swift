@@ -1,4 +1,5 @@
 import AVKit
+import Combine
 import MediaPlayer
 import SwiftUI
 
@@ -46,4 +47,25 @@ struct RoutePicker: UIViewRepresentable {
     }
 
     func updateUIView(_ view: AVRoutePickerView, context: Context) {}
+}
+
+/// The name of the headphones or speaker in use. Empty for the device's own speaker.
+struct RouteName: View {
+    @State private var name = Self.current
+
+    private static var current: String {
+        let output = AVAudioSession.sharedInstance().currentRoute.outputs.first
+        return output.flatMap { $0.portType == .builtInSpeaker ? nil : $0.portName } ?? ""
+    }
+
+    var body: some View {
+        Text(name)
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .onReceive(
+                NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)
+                    .receive(on: DispatchQueue.main)
+            ) { _ in name = Self.current }
+    }
 }

@@ -1,46 +1,64 @@
 import EphyraCore
 import SwiftUI
 
-/// Options in a row, then the songs to come, which can be dragged into another order.
+/// Options in a row, then the songs to come, which can be dragged into another order. The history is above them.
 struct QueueList: View {
+    /// Where the player itself has buttons to shuffle and repeat.
+    var showsOnlyAutoplay = false
+
     @Environment(Player.self) private var player
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                shuffleButton
-                repeatButton
+                if !showsOnlyAutoplay {
+                    ShuffleButton(isPill: true)
+                    RepeatButton(isPill: true)
+                }
                 PlayerToggle(title: "Autoplay", systemImage: "infinity", isOn: player.isAutoplayOn, isPill: true) {
                     player.setAutoplay(!player.isAutoplayOn)
                 }
             }
             .font(.body.weight(.semibold))
             .padding(.top, 8)
-            if let queue = player.queue, !queue.upNext.isEmpty {
-                QueueTable(queue: queue)
+            if let queue = player.queue, !queue.upNext.isEmpty || !player.history.isEmpty {
+                QueueTable(queue: queue, history: player.history)
                     .fadingEdges(top: 12, bottom: 70)
             } else {
                 ContentUnavailableView("Nothing Up Next", systemImage: "list.bullet")
             }
         }
     }
+}
 
-    private var shuffleButton: some View {
+struct ShuffleButton: View {
+    var isPill = false
+
+    @Environment(Player.self) private var player
+
+    var body: some View {
         let isOn = player.queue?.isShuffled == true
-        return PlayerToggle(title: "Shuffle", systemImage: "shuffle", isOn: isOn, isPill: true) {
+        PlayerToggle(title: "Shuffle", systemImage: "shuffle", isOn: isOn, isPill: isPill) {
             player.setShuffled(!isOn)
         }
     }
+}
 
-    private var repeatButton: some View {
+/// Goes from off to all, then one.
+struct RepeatButton: View {
+    var isPill = false
+
+    @Environment(Player.self) private var player
+
+    var body: some View {
         let mode = player.queue?.repeatMode ?? .off
         let next: RepeatMode = switch mode {
         case .off: .all
         case .all: .one
         case .one: .off
         }
-        return PlayerToggle(
-            title: "Repeat", systemImage: mode == .one ? "repeat.1" : "repeat", isOn: mode != .off, isPill: true
+        PlayerToggle(
+            title: "Repeat", systemImage: mode == .one ? "repeat.1" : "repeat", isOn: mode != .off, isPill: isPill
         ) { player.setRepeatMode(next) }
             .accessibilityValue(mode == .off ? "Off" : mode == .all ? "All" : "One")
     }

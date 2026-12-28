@@ -58,8 +58,9 @@ struct DemoRepository: MusicRepository, PlaybackSource {
     func albums(_ ids: [ItemID]) async throws -> [Album] {
         ids.compactMap { id in allAlbums.first { $0.id == id } }
     }
-    func items(_ ids: [ItemID]) async throws -> [HomeItem] {
-        let all = try await allAlbums.map(HomeItem.album) + playlists(offset: 0, limit: 10).items.map(HomeItem.playlist)
+    func items(_ ids: [ItemID]) async throws -> [SearchItem] {
+        let all = try await allAlbums.map(SearchItem.album) + (allTracks + albumTracks).map(SearchItem.track)
+            + playlists(offset: 0, limit: 10).items.map(SearchItem.playlist)
         return all.filter { ids.contains($0.id) }
     }
     func artists(offset: Int, limit: Int) async throws -> Page<Artist> {
@@ -106,8 +107,12 @@ struct DemoRepository: MusicRepository, PlaybackSource {
     func tracks(inPlaylist id: ItemID, offset: Int, limit: Int) async throws -> Page<Track> {
         Page(items: id.isFavorites ? allTracks : allTracks + allTracks.prefix(4), nextOffset: nil)
     }
+    func add(_ item: ItemID, toPlaylist id: ItemID) async throws {}
     func details(ofTrack id: ItemID) async throws -> TrackDetails {
-        TrackDetails(bitrate: 320_000, hasLyrics: true, isFavorite: false)
+        TrackDetails(
+            bitrate: 320_000, hasLyrics: true, isFavorite: false,
+            artist: Artist(id: self.id("artist"), name: "The Examples")
+        )
     }
     func lyrics(for track: ItemID) async throws -> [LyricLine] {
         // Two singers, with a voice in the background now and then.

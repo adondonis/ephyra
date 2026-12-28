@@ -4,8 +4,11 @@ import SwiftUI
 /// Lyrics that follow the song, word by word if their times are known. Tapping a line jumps to it.
 struct LyricsView: View {
     let song: SongLyrics
+    /// For a wide screen.
+    var isLarge = false
 
     @Environment(Player.self) private var player
+    @ScaledMetric(relativeTo: .largeTitle) private var largeSize: CGFloat = 44
     /// The line that started last.
     @State private var current: Int?
     /// All lines being sung.
@@ -49,7 +52,7 @@ struct LyricsView: View {
         }
     }
 
-    private static let spacing: CGFloat = 20
+    private var spacing: CGFloat { isLarge ? 36 : 20 }
 
     private func follow(_ lyrics: Lyrics) {
         // Right after a jump, the audio itself is not there yet.
@@ -62,7 +65,7 @@ struct LyricsView: View {
     private func list(_ lyrics: Lyrics) -> some View {
         ScrollViewReader { scroll in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: lyrics.isTimed ? Self.spacing : 12) {
+                LazyVStack(alignment: .leading, spacing: lyrics.isTimed ? spacing : 12) {
                     ForEach(lyrics.lines.indices, id: \.self) { index in
                         if lyrics.lines[index].isPause, lyrics.isTimed {
                             pause(index, of: lyrics)
@@ -77,7 +80,7 @@ struct LyricsView: View {
                             .padding(.top, 12)
                     }
                 }
-                .font(lyrics.isTimed ? .largeTitle.bold() : .title2.bold())
+                .font(!lyrics.isTimed ? .title2.bold() : isLarge ? .system(size: largeSize, weight: .bold) : .largeTitle.bold())
                 .padding(.top, 40)
                 // Room for the last line to move up as well.
                 .padding(.bottom, lyrics.isTimed ? 240 : 80)
@@ -109,7 +112,7 @@ struct LyricsView: View {
         return PauseDots(line: line, isActive: isActive, isPlaying: player.isPlaying)
             .frame(maxWidth: .infinity, alignment: line.isTrailing ? .trailing : .leading)
             .frame(height: isActive ? 44 : 0)
-            .padding(.bottom, isActive ? 0 : -Self.spacing)
+            .padding(.bottom, isActive ? 0 : -spacing)
             .opacity(isActive ? 1 : 0)
             .accessibilityElement()
             .accessibilityLabel("Instrumental")

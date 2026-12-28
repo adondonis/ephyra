@@ -16,19 +16,27 @@ final class LibraryUITests: XCTestCase {
         let ember = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ember'")).firstMatch
         for _ in 0..<4 where !(ember.exists && ember.isHittable) { app.swipeUp() }
         ember.press(forDuration: 1)
-        app.buttons["Pin to Library"].tap()
+        app.buttons["Pin Album"].tap()
         for _ in 0..<4 where !app.buttons["Songs"].isHittable { app.swipeDown() }
         // The pin comes before the card among the latest albums.
         XCTAssertTrue(ember.waitForExistence(timeout: 10))
         attachScreenshot(named: "library-pin")
         ember.press(forDuration: 1)
-        app.buttons["Unpin from Library"].tap()
-        XCTAssertTrue(app.buttons["Unpin from Library"].waitForNonExistence(timeout: 10))
+        app.buttons["Unpin Album"].tap()
+        XCTAssertTrue(app.buttons["Unpin Album"].waitForNonExistence(timeout: 10))
         app.buttons["Songs"].tap()
         XCTAssertTrue(app.navigationBars["Songs"].waitForExistence(timeout: 10))
         attachScreenshot(named: "songs")
+        let song = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Song 1'")).firstMatch
+        song.press(forDuration: 1)
+        app.buttons["Pin Song"].tap()
 
         app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Song 1"].waitForExistence(timeout: 10))
+        attachScreenshot(named: "library-pinned-song")
+        app.buttons["Song 1"].press(forDuration: 1)
+        app.buttons["Unpin Song"].tap()
+        XCTAssertTrue(app.buttons["Song 1"].waitForNonExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Genres"].waitForExistence(timeout: 10))
         app.buttons["Genres"].tap()
         XCTAssertTrue(app.navigationBars["Genres"].waitForExistence(timeout: 10))

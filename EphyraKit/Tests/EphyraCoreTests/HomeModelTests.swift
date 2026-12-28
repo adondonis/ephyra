@@ -17,12 +17,12 @@ final class FakeRepository: MusicRepository {
     let failure: any Error & Sendable
     let lyricLines: [LyricLine]
     /// Nil fails.
-    let foundItems: [HomeItem]?
+    let foundItems: [SearchItem]?
     let lyricsError: (any Error)?
 
     init(
         failing: Set<HomeSection> = [], failure: any Error & Sendable = Offline(), lyrics: [LyricLine] = [],
-        lyricsError: (any Error)? = nil, items: [HomeItem]? = []
+        lyricsError: (any Error)? = nil, items: [SearchItem]? = []
     ) {
         self.failure = failure
         lyricLines = lyrics
@@ -50,7 +50,7 @@ final class FakeRepository: MusicRepository {
     func albums(_ ids: [ItemID]) async throws -> [Album] {
         ids.map { Album(id: $0, title: $0.itemID, isFavorite: false) }
     }
-    func items(_ ids: [ItemID]) async throws -> [HomeItem] {
+    func items(_ ids: [ItemID]) async throws -> [SearchItem] {
         guard let foundItems else { throw failure }
         return foundItems
     }
@@ -77,6 +77,7 @@ final class FakeRepository: MusicRepository {
     func albums(inGenre id: ItemID, offset: Int, limit: Int) async throws -> Page<Album> {
         Page(items: [], nextOffset: nil)
     }
+    func add(_ item: ItemID, toPlaylist id: ItemID) async throws {}
     func details(ofTrack id: ItemID) async throws -> TrackDetails {
         TrackDetails(bitrate: nil, hasLyrics: false, isFavorite: false)
     }

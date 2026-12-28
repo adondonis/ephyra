@@ -16,6 +16,32 @@ final class DetailUITests: XCTestCase {
     }
 
     @MainActor
+    func testArtistNameOnAnAlbumOpensTheirPage() {
+        let app = launchDemo()
+        open("Paper Lanterns", in: app)
+        let artist = app.buttons["The Examples"]
+        XCTAssertTrue(artist.waitForExistence(timeout: 10))
+        artist.tap()
+        XCTAssertTrue(app.buttons["Top Songs"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testSongMenu() {
+        let app = launchDemo()
+        open("Paper Lanterns", in: app)
+        XCTAssertTrue(app.staticTexts["Disc 1"].waitForExistence(timeout: 10))
+        app.collectionViews.buttons["More"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Create Station"].waitForExistence(timeout: 10))
+        for title in ["Share", "Pin Song", "Add to Playlist"] {
+            XCTAssertTrue(app.buttons[title].exists, title)
+        }
+        XCTAssertFalse(card("Go to", in: app).exists)
+        attachScreenshot(named: "song-menu")
+        app.buttons["Add to Playlist"].tap()
+        XCTAssertTrue(app.navigationBars["Add to Playlist"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
     func testAlbumLinksToOthersByTheArtist() {
         let app = launchDemo()
         open("Paper Lanterns", in: app)
@@ -34,6 +60,11 @@ final class DetailUITests: XCTestCase {
         open("Paper Lanterns", in: app)
         XCTAssertTrue(app.staticTexts["Disc 1"].waitForExistence(timeout: 10))
         app.navigationBars.buttons["More"].tap()
+        XCTAssertTrue(app.buttons["Go to Artist"].waitForExistence(timeout: 10))
+        for title in ["Favorite", "Share", "Pin Album", "Add to Playlist", "Play Next"] {
+            XCTAssertTrue(app.buttons[title].exists, title)
+        }
+        attachScreenshot(named: "album-menu")
         app.buttons["Go to Artist"].tap()
         XCTAssertTrue(app.buttons["Top Songs"].waitForExistence(timeout: 10))
         attachScreenshot(named: "artist")

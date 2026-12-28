@@ -9,8 +9,8 @@ public protocol MusicRepository: Sendable {
     func recentlyAddedAlbums(limit: Int) async throws -> [Album]
     /// In the order given. Albums that no longer exist are left out.
     func albums(_ ids: [ItemID]) async throws -> [Album]
-    /// Albums and playlists, in any order. Those that no longer exist are left out.
-    func items(_ ids: [ItemID]) async throws -> [HomeItem]
+    /// Albums, playlists and songs, in any order. Those that no longer exist are left out.
+    func items(_ ids: [ItemID]) async throws -> [SearchItem]
     /// Newest first, without the album itself. Empty for compilations and unknown artists.
     func otherAlbums(byArtistOf album: Album, limit: Int) async throws -> [Album]
     // Everything in the library, by name.
@@ -36,6 +36,8 @@ public protocol MusicRepository: Sendable {
     func tracks(inAlbum id: ItemID) async throws -> [Track]
     /// In playlist order. The same track can appear more than once.
     func tracks(inPlaylist id: ItemID, offset: Int, limit: Int) async throws -> Page<Track>
+    /// Adds a song, or every song of an album in order, at the end.
+    func add(_ item: ItemID, toPlaylist id: ItemID) async throws
     func details(ofTrack id: ItemID) async throws -> TrackDetails
     /// Empty if there are none.
     func lyrics(for track: ItemID) async throws -> [LyricLine]

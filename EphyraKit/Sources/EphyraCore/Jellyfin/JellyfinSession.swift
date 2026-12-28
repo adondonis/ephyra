@@ -68,18 +68,19 @@ extension JellyfinSession: MusicRepository {
         return ids.compactMap { byID[$0] }
     }
 
-    public func items(_ ids: [ItemID]) async throws -> [HomeItem] {
+    public func items(_ ids: [ItemID]) async throws -> [SearchItem] {
         let onServer = ids.filter { !$0.isFavorites }
-        var found: [HomeItem] = []
+        var found: [SearchItem] = []
         // Without any ids, the server would list everything.
         if !onServer.isEmpty {
             found = try await items([
                 "ids": onServer.map(\.itemID).joined(separator: ","),
-                "includeItemTypes": "MusicAlbum,Playlist",
+                "includeItemTypes": "MusicAlbum,Playlist,Audio",
                 "fields": "Genres,Overview,ChildCount",
             ]) { item, serverID in
-                item.album(serverID: serverID).map(HomeItem.album)
-                    ?? item.playlist(serverID: serverID).map(HomeItem.playlist)
+                item.album(serverID: serverID).map(SearchItem.album)
+                    ?? item.playlist(serverID: serverID).map(SearchItem.playlist)
+                    ?? item.track(serverID: serverID).map(SearchItem.track)
             }.items
         }
         if onServer.count < ids.count { found.append(.playlist(try await favoriteSongs())) }
@@ -270,9 +271,16 @@ extension JellyfinSession: MusicRepository {
         return page(response, offset: offset) { $0.track(serverID: $1) }
     }
 
+    public func add(_ item: ItemID, toPlaylist id: ItemID) async throws {
+        try await http.send("POST", "Playlists/\(id.itemID)/Items", query: [
+            "ids": item.itemID, // The server takes an album apart itself.
+            "userId": account.id.userID,
+        ])
+    }
+
     public func details(ofTrack id: ItemID) async throws -> TrackDetails {
         let item: ItemResponse = try await http.get("Items/\(id.itemID)", query: ["userId": account.id.userID])
-        return item.details
+        return item.details(serverID: account.id.serverID)
     }
 
     public func lyrics(for track: ItemID) async throws -> [LyricLine] {

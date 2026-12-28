@@ -89,6 +89,7 @@ struct TrackButton<Leading: View>: View {
         .buttonStyle(.plain)
         .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
+        .contextMenu { PinButton(item: .track(track)) }
     }
 }
 
@@ -99,6 +100,8 @@ struct PlayableTrackRow<Leading: View>: View {
     /// The name of the album or playlist.
     let source: String
     let artist: String?
+    /// If the list is a playlist.
+    var playlist: Playlist?
     /// Whether the queue gets the whole list, or only what has loaded so far.
     var loadsWholeList = true
     var style = TrackRowStyle.list
@@ -108,11 +111,13 @@ struct PlayableTrackRow<Leading: View>: View {
 
     var body: some View {
         TrackButton(track: tracks.items[index], artist: artist, style: style) {
-            if loadsWholeList { return player.play(tracks, startingAt: index, from: source) }
+            if loadsWholeList {
+                return player.play(tracks, startingAt: index, from: source, playlist: playlist)
+            }
             Task {
                 // Loading only ever adds to the end, so the index stays right.
                 if index + 50 > tracks.items.count { await tracks.loadMore() }
-                player.play(tracks.items, startingAt: index, from: source)
+                player.play(tracks.items, startingAt: index, from: source, playlist: playlist)
             }
         } leading: {
             leading

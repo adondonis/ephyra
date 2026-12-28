@@ -1,35 +1,47 @@
 import EphyraCore
 import SwiftUI
 
-/// The songs to come, with handles to drag them into another order.
+/// The songs to come, with handles to drag them into another order. Scrolling up shows the ones before.
 ///
 /// A table view, because its rows only move up and down. Those of a `List` follow the finger in every direction.
 struct QueueTable: UIViewRepresentable {
     let queue: PlayQueue
+    let history: [Player.Heard]
 
     @Environment(Player.self) private var player
     @Environment(ArtworkSource.self) private var artwork
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    enum Section: Hashable, Sendable {
-        case chosen, similar
+    struct Section: Hashable, Sendable {
+        enum Kind: Hashable, Sendable {
+            case history
+            case upNext(PlayQueue.Origin)
+            /// Only a title, in place of songs to come.
+            case nothingUpNext
+        }
+
+        let kind: Kind
+        /// Counts the sections before it of the same kind, such as an album around the songs added to it.
+        let number: Int
     }
 
     enum Item: Hashable, Sendable {
         case header(Section, source: String?)
         /// With the track, because another queue uses the same entry ids again.
         case song(PlayQueue.Entry.ID, ItemID)
+        case heard(Player.Heard.ID)
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(player: player, artwork: artwork) }
 
-    func makeUIView(context: Context) -> UITableView {
-        let table = UITableView(frame: .zero, style: .plain)
+    func makeUIView(context: Context) -> TableView {
+        let table = TableView(frame: .zero, style: .plain)
         table.backgroundColor = .clear
         table.separatorStyle = .none
         table.showsVerticalScrollIndicator = false
         table.sectionHeaderTopPadding = 0
         table.contentInsetAdjustmentBehavior = .never
+        table.estimatedRowHeight = 56
         // The player is always dark.
         table.overrideUserInterfaceStyle = .dark
         // Shows the handles.
@@ -39,8 +51,43 @@ struct QueueTable: UIViewRepresentable {
         return table
     }
 
-    func updateUIView(_ table: UITableView, context: Context) {
-        context.coordinator.show(queue, animated: table.window != nil && !reduceMotion)
+    func updateUIView(_ table: TableView, context: Context) {
+        context.coordinator.show(queue, history: history, in: table, animated: table.window != nil && !reduceMotion)
+    }
+
+    /// Starts at the songs to come, with the history out of sight above them.
+    final class TableView: UITableView {
+        var hasHistory = false
+        private var isPlaced = false
+
+        /// Where the songs to come begin.
+        private var start: CGFloat {
+            hasHistory && numberOfSections > 1 ? rect(forSection: 1).minY : 0
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            makeRoom()
+            guard !isPlaced, window != nil, bounds.height > 0, numberOfSections > 0 else { return }
+            isPlaced = true
+            contentOffset.y = start
+        }
+
+        /// Lets even a short list scroll far enough to hide the history.
+        private func makeRoom() {
+            let room = hasHistory ? max(bounds.height - (contentSize.height - start), 0) : 0
+            if abs(contentInset.bottom - room) > 0.5 { contentInset.bottom = room }
+        }
+
+        /// Keeps everything in its place on screen while `change` adds to the history.
+        func keepingPlace(_ change: () -> Void) {
+            let distance = contentOffset.y - start
+            change()
+            guard isPlaced else { return }
+            layoutIfNeeded()
+            makeRoom()
+            contentOffset.y = max(start + distance, 0)
+        }
     }
 
     @MainActor
@@ -49,6 +96,7 @@ struct QueueTable: UIViewRepresentable {
         private let artwork: ArtworkSource
         private var source: QueueDataSource?
         private var tracks: [PlayQueue.Entry.ID: Track] = [:]
+        private var heard: [Player.Heard.ID: Track] = [:]
 
         init(player: Player, artwork: ArtworkSource) {
             self.player = player
@@ -69,21 +117,53 @@ struct QueueTable: UIViewRepresentable {
             self.source = source
         }
 
-        func show(_ queue: PlayQueue, animated: Bool) {
+        func show(_ queue: PlayQueue, history: [Player.Heard], in table: TableView, animated: Bool) {
             guard let source else { return }
             let upNext = queue.upNext
             tracks = Dictionary(uniqueKeysWithValues: upNext.map { ($0.id, $0.track) })
+            heard = Dictionary(uniqueKeysWithValues: history.map { ($0.id, $0.track) })
             var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
-            for (section, name) in [(Section.chosen, queue.source), (.similar, String(localized: "Similar Tracks"))] {
-                let songs = upNext.filter { $0.isAutoplay == (section == .similar) }
-                guard !songs.isEmpty else { continue }
+            if !history.isEmpty {
+                let section = Section(kind: .history, number: 0)
                 snapshot.appendSections([section])
-                snapshot.appendItems([.header(section, source: name)] + songs.map { .song($0.id, $0.track.id) })
+                snapshot.appendItems([.header(section, source: nil)] + history.map { .heard($0.id) })
+            }
+            let onlyHistory = snapshot
+            for run in queue.upNextRuns {
+                let section = Section(
+                    kind: .upNext(run.origin),
+                    number: snapshot.sectionIdentifiers.count { $0.kind == .upNext(run.origin) }
+                )
+                let name: String? = switch run.origin {
+                case .source: queue.source
+                case .next: nil
+                case .similar: String(localized: "Similar Tracks")
+                }
+                snapshot.appendSections([section])
+                snapshot.appendItems([.header(section, source: name)] + run.entries.map { .song($0.id, $0.track.id) })
+            }
+            if upNext.isEmpty {
+                let section = Section(kind: .nothingUpNext, number: 0)
+                snapshot.appendSections([section])
+                snapshot.appendItems([.header(section, source: nil)])
             }
             // Also the case right after a drag, which the table has shown already.
             let shown = source.snapshot()
             guard shown.sectionIdentifiers != snapshot.sectionIdentifiers
                 || shown.itemIdentifiers != snapshot.itemIdentifiers else { return }
+            let old = shown.itemIdentifiers.filter { if case .heard = $0 { true } else { false } }
+            if old != history.map({ .heard($0.id) }) {
+                // First only the history, at once and out of sight, so that the rest can move as usual.
+                var first = onlyHistory
+                for section in shown.sectionIdentifiers where section.kind != .history {
+                    first.appendSections([section])
+                    first.appendItems(shown.itemIdentifiers(inSection: section))
+                }
+                table.keepingPlace {
+                    source.apply(first, animatingDifferences: false)
+                    table.hasHistory = !history.isEmpty
+                }
+            }
             source.apply(snapshot, animatingDifferences: animated)
         }
 
@@ -91,23 +171,37 @@ struct QueueTable: UIViewRepresentable {
             cell.selectionStyle = .none
             cell.backgroundConfiguration = .clear()
             switch item {
-            case .header(_, let source):
+            case .header(let section, let source):
                 cell.configurationUpdateHandler = nil
-                cell.contentConfiguration = UIHostingConfiguration { QueueHeader(source: source) }
-                    .margins(.horizontal, 0)
-                    .margins(.vertical, 4)
-            case .song(let id, _):
-                guard let track = tracks[id] else { return }
-                cell.configurationUpdateHandler = { [artwork, player] cell, state in
-                    cell.contentConfiguration = UIHostingConfiguration {
-                        QueueRow(track: track)
-                            .opacity(state.isHighlighted ? 0.5 : 1)
-                            .accessibilityAction { player.skip(to: id) }
-                            .environment(artwork)
-                    }
-                    .margins(.horizontal, 0)
-                    .margins(.vertical, 4)
+                cell.contentConfiguration = UIHostingConfiguration { 
+                    QueueHeader(title: section.kind.title, source: source)
                 }
+                    .margins(.horizontal, 0)
+                    .margins(.vertical, 4)
+            case .song(let id, _): fill(cell, with: tracks[id], playing: item)
+            case .heard(let id): fill(cell, with: heard[id], playing: item)
+            }
+        }
+
+        private func fill(_ cell: UITableViewCell, with track: Track?, playing item: Item) {
+            guard let track else { return }
+            cell.configurationUpdateHandler = { [artwork, weak self] cell, state in
+                cell.contentConfiguration = UIHostingConfiguration {
+                    QueueRow(track: track)
+                        .opacity(state.isHighlighted ? 0.5 : 1)
+                        .accessibilityAction { self?.play(item) }
+                        .environment(artwork)
+                }
+                .margins(.horizontal, 0)
+                .margins(.vertical, 4)
+            }
+        }
+
+        private func play(_ item: Item) {
+            switch item {
+            case .header: break
+            case .song(let id, _): player.skip(to: id)
+            case .heard(let id): player.playAgain(id)
             }
         }
 
@@ -117,7 +211,7 @@ struct QueueTable: UIViewRepresentable {
 
         func tableView(_ table: UITableView, didSelectRowAt indexPath: IndexPath) {
             table.deselectRow(at: indexPath, animated: false)
-            if case .song(let id, _) = source?.itemIdentifier(for: indexPath) { player.skip(to: id) }
+            if let item = source?.itemIdentifier(for: indexPath) { play(item) }
         }
 
         // Only the handle, without a button for deleting or room for one.
@@ -148,7 +242,9 @@ private final class QueueDataSource: UITableViewDiffableDataSource<QueueTable.Se
     override func tableView(_ table: UITableView, canEditRowAt indexPath: IndexPath) -> Bool { true }
 
     // The first row of a section is its title.
-    override func tableView(_ table: UITableView, canMoveRowAt indexPath: IndexPath) -> Bool { indexPath.row > 0 }
+    override func tableView(_ table: UITableView, canMoveRowAt indexPath: IndexPath) -> Bool {
+        indexPath.row > 0 && sectionIdentifier(for: indexPath.section)?.kind != .history
+    }
 
     override func tableView(_ table: UITableView, moveRowAt source: IndexPath, to destination: IndexPath) {
         guard source != destination, source.section == destination.section,
@@ -156,7 +252,7 @@ private final class QueueDataSource: UITableViewDiffableDataSource<QueueTable.Se
         let isDown = destination.row > source.row
         var snapshot = snapshot()
         // Songs of the sections above, and the title of this one.
-        let offset = snapshot.sectionIdentifiers[..<source.section]
+        let offset = snapshot.sectionIdentifiers[..<source.section].filter { $0.kind != .history }
             .reduce(-1) { $0 + snapshot.numberOfItems(inSection: $1) - 1 }
         if isDown {
             snapshot.moveItem(moved, afterItem: target)
@@ -168,12 +264,24 @@ private final class QueueDataSource: UITableViewDiffableDataSource<QueueTable.Se
     }
 }
 
+private extension QueueTable.Section.Kind {
+    var title: LocalizedStringKey {
+        switch self {
+        case .history: "History"
+        case .upNext(.next): "Playing Next"
+        case .upNext: "Continue Playing"
+        case .nothingUpNext: "Nothing Up Next"
+        }
+    }
+}
+
 private struct QueueHeader: View {
+    let title: LocalizedStringKey
     let source: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Continue Playing")
+            Text(title)
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             if let source, !source.isEmpty {

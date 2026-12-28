@@ -14,6 +14,8 @@ struct NowPlayingView: View {
     private enum Page { case cover, lyrics, queue }
 
     private static let margin: CGFloat = 32
+    /// The artwork and controls on a wide screen, and the room next to them.
+    private static let columnWidth: CGFloat = 400, columnGap: CGFloat = 80
 
     @Environment(Player.self) private var player
     @Environment(Favorites.self) private var favorites
@@ -23,6 +25,8 @@ struct NowPlayingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var page = Page.cover
+    /// An iPad on its side: lists open next to the artwork instead of below it.
+    @State private var isWide = false
     @State private var details: TrackDetails?
     /// Keeps details that arrive late from undoing a tap on the star.
     @State private var changedFavorite: ItemID?
@@ -53,6 +57,8 @@ struct NowPlayingView: View {
                         .frame(maxWidth: 480)
                     }
                 }
+            } else if isWide {
+                wideLayout
             } else {
                 VStack(spacing: 0) {
                     closeHandle
@@ -75,6 +81,10 @@ struct NowPlayingView: View {
         .padding(.horizontal, Self.margin)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Goes by the window, which does not always fill the screen.
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 900 && $0.size.width > $0.size.height } action: {
+            isWide = $0
+        }
         .coordinateSpace(.named(PlayerSpace.full))
         .background {
             let color = background ?? track?.artwork.flatMap(artworkSource.cachedBackground) ?? Color(white: 0.15)
@@ -109,6 +119,62 @@ struct NowPlayingView: View {
         }
     }
 
+    /// The artwork and controls in a column, which moves from the middle to the side to make room for a list.
+    private var wideLayout: some View {
+        VStack(spacing: 0) {
+            closeHandle
+            ZStack {
+                VStack(spacing: 28) {
+                    cover
+                        .playerCover()
+                        // Narrower than the controls.
+                        .padding(.horizontal, 48)
+                        .frame(maxHeight: .infinity)
+                    VStack(spacing: 16) {
+                        titleRow(isLarge: true)
+                        PositionSlider(bitrate: details?.bitrate)
+                    }
+                    .fadesInWithPlayer()
+                    HStack(spacing: 0) {
+                        ShuffleButton()
+                        transportButtons
+                        RepeatButton()
+                    }
+                    .fadesInWithPlayer()
+                    volume
+                        .fadesInWithPlayer()
+                }
+                .frame(width: Self.columnWidth)
+                .frame(maxWidth: .infinity, alignment: page == .cover ? .center : .leading)
+                // Always has its full width, so that lines do not break differently while a list comes or goes.
+                ZStack {
+                    lists
+                        .padding(.horizontal, Self.margin)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                // Leaves room for the blur around the lyrics.
+                .padding(.leading, Self.columnWidth + Self.columnGap - Self.margin)
+                .padding(.trailing, -Self.margin)
+                .fadesInWithPlayer()
+            }
+            HStack(spacing: 32) {
+                HStack(spacing: 8) {
+                    RoutePicker()
+                        .frame(width: 44, height: 36)
+                    RouteName()
+                }
+                Spacer()
+                lyricsButton
+                queueButton
+            }
+            .font(.title2)
+            .padding(.top, 16)
+            .fadesInWithPlayer()
+        }
+        .padding(.horizontal, 48)
+    }
+
     private var closeHandle: some View {
         Button { transition.close() } label: {
             Capsule()
@@ -125,8 +191,9 @@ struct NowPlayingView: View {
     }
 
     private var cover: some View {
-        ArtworkView(artwork: player.current?.artwork, pixels: 1000, cornerRadius: page == .cover ? 12 : 8)
-            .shadow(color: .black.opacity(0.35), radius: page == .cover ? 20 : 0, y: page == .cover ? 10 : 0)
+        let isLarge = isWide || page == .cover
+        return ArtworkView(artwork: player.current?.artwork, pixels: 1000, cornerRadius: isLarge ? 12 : 8)
+            .shadow(color: .black.opacity(0.35), radius: isLarge ? 20 : 0, y: isLarge ? 10 : 0)
             .dragsPlayer()
     }
 
@@ -158,11 +225,11 @@ struct NowPlayingView: View {
 
     @ViewBuilder private var lists: some View {
         if page == .lyrics {
-            LyricsView(song: lyrics)
+            LyricsView(song: lyrics, isLarge: isWide)
                 .transition(rise)
         }
         if page == .queue {
-            QueueList()
+            QueueList(showsOnlyAutoplay: isWide)
                 .transition(rise)
         }
     }
@@ -192,42 +259,116 @@ struct NowPlayingView: View {
                 } else if let artist = player.current?.artist {
                     ScrollingText(text: artist)
                         .font(isLarge ? .title3 : .callout)
-                        .foregroundStyle(.secondary)
+                        // Not a foreground style, because the scrolling text sets its own.
+                        .opacity(0.7)
+                        .accessibilityHidden(true)
+                        // On top, because the text could not scroll as the label of a menu.
+                        .overlay {
+                            Menu { pageButtons } label: {
+                                Color.clear
+                                    .contentShape(.rect)
+                            }
+                            // Otherwise a menu that opens upward is upside down.
+                            .menuOrder(.fixed)
+                            .disabled(!hasPages)
+                            .accessibilityLabel(artist)
+                            // Easier to hit than the line of text alone.
+                            .padding(EdgeInsets(top: -4, leading: -8, bottom: -12, trailing: -8))
+                        }
                 }
             }
             .lineLimit(1)
             Spacer(minLength: 0)
             favoriteButton
             Menu("More", systemImage: "ellipsis") {
-                if let album = player.current?.album {
-                    Button("Go to Album", systemImage: "square.stack") {
-                        transition.close()
-                        openPage(HomeItem.album(album))
-                    }
-                }
+                if let track = player.current { moreButtons(for: track) }
             }
+            .menuOrder(.fixed)
             .frame(width: 44, height: 44)
-            .disabled(player.current?.albumID == nil)
+            .background { buttonCircle }
         }
-        .font(.title2)
+        .font(.body)
         .labelStyle(.iconOnly)
         .buttonStyle(.plain)
         .dragsPlayer()
     }
 
+    @ViewBuilder private func moreButtons(for track: Track) -> some View {
+        TrackMenu(track: track, isFavorite: track.isFavorite, toggleFavorite: toggleFavorite)
+        Section {
+            pageButtons
+            if let lines = lyrics.lyrics?.lines {
+                ShareLink(item: lines.filter { !$0.isPause }.map(\.text).joined(separator: "\n")) {
+                    Label("Share Lyrics", systemImage: "quote.bubble")
+                }
+            }
+        }
+        // The buttons around the menu show only their icons.
+        .labelStyle(.titleAndIcon)
+    }
+
+    /// Whether `pageButtons` has any.
+    private var hasPages: Bool {
+        player.current?.albumID != nil || details?.artist != nil || player.queue?.currentPlaylist != nil
+    }
+
+    /// The pages that belong to the song, for the menus of the artist and the "More" button.
+    @ViewBuilder private var pageButtons: some View {
+        if let album = player.current?.album {
+            pageButton("Go to Album", name: album.title, systemImage: "square.stack", page: HomeItem.album(album))
+        }
+        if let artist = details?.artist {
+            pageButton(
+                "Go to Artist", name: artist.name, systemImage: symbol("music.microphone", or: "music.mic"), page: artist
+            )
+        }
+        if let playlist = player.queue?.currentPlaylist {
+            pageButton(
+                "Go to Playlist", name: playlist.title, systemImage: "music.note.list",
+                page: HomeItem.playlist(playlist)
+            )
+        }
+    }
+
+    private func pageButton(
+        _ title: LocalizedStringKey, name: String, systemImage: String, page: any Hashable
+    ) -> some View {
+        Button {
+            transition.close()
+            openPage(page)
+        } label: {
+            Text(title)
+            // A second text is shown smaller, below the first.
+            if !name.isEmpty { Text(name) }
+            Image(systemName: systemImage)
+        }
+    }
+
     private var favoriteButton: some View {
         let isFavorite = player.current?.isFavorite == true
         return Button("Favorite", systemImage: isFavorite ? "star.fill" : "star") {
-            guard let id = player.current?.id else { return }
-            changedFavorite = id
-            favorites.set(!isFavorite, for: id)
+            toggleFavorite()
         }
         .contentTransition(.symbolEffect(.replace))
         .animation(Motion.detail, value: isFavorite)
         .buttonStyle(PressableStyle(scale: 0.85))
         .frame(width: 44, height: 44)
+        .background { buttonCircle }
         .contentShape(.rect)
         .accessibilityAddTraits(isFavorite ? .isSelected : [])
+    }
+
+    private func toggleFavorite() {
+        guard let track = player.current else { return }
+        changedFavorite = track.id
+        favorites.set(!track.isFavorite, for: track.id)
+    }
+
+    /// Smaller than the area that reacts to a tap.
+    private var buttonCircle: some View {
+        Circle()
+            .fill(.white.opacity(0.12))
+            .padding(5)
     }
 
     // MARK: Controls
@@ -235,52 +376,66 @@ struct NowPlayingView: View {
     private var controls: some View {
         VStack(spacing: verticalSizeClass == .compact ? 12 : 28) {
             PositionSlider(bitrate: details?.bitrate)
+            transportButtons
+            if verticalSizeClass != .compact { volume }
             HStack {
                 Spacer()
-                Button("Previous", systemImage: "backward.fill", action: player.previous)
-                    .font(.system(size: 32))
-                Spacer()
-                PlayPauseButton()
-                    .font(.system(size: 48))
-                    .frame(width: 64, height: 56)
-                Spacer()
-                Button("Next", systemImage: "forward.fill", action: player.next)
-                    .font(.system(size: 32))
-                    .disabled(player.queue?.hasNext != true)
-                Spacer()
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(PressableStyle(scale: 0.85))
-            if verticalSizeClass != .compact {
-                HStack(spacing: 12) {
-                    Image(systemName: "speaker.fill")
-                    // Only while on screen, because the system hides its own volume display for it.
-                    ZStack {
-                        if transition.isCovering { VolumeSlider() }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 24)
-                    Image(systemName: "speaker.wave.3.fill")
-                }
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            }
-            HStack {
-                Spacer()
-                PlayerToggle(
-                    title: "Lyrics", systemImage: page == .lyrics ? "quote.bubble.fill" : "quote.bubble",
-                    isOn: page == .lyrics
-                ) { show(.lyrics) }
-                    .disabled(lyrics.isMissing)
+                lyricsButton
                 Spacer()
                 RoutePicker()
                     .frame(width: 44, height: 36)
                 Spacer()
-                PlayerToggle(title: "Queue", systemImage: "list.bullet", isOn: page == .queue) { show(.queue) }
+                queueButton
                 Spacer()
             }
             .font(.title2)
         }
+    }
+
+    private var transportButtons: some View {
+        HStack {
+            Spacer()
+            Button("Previous", systemImage: "backward.fill", action: player.previous)
+                .font(.system(size: 32))
+            Spacer()
+            PlayPauseButton()
+                .font(.system(size: 48))
+                .frame(width: 64, height: 56)
+            Spacer()
+            Button("Next", systemImage: "forward.fill", action: player.next)
+                .font(.system(size: 32))
+                .disabled(player.queue?.hasNext != true)
+            Spacer()
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(PressableStyle(scale: 0.85))
+    }
+
+    private var volume: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "speaker.fill")
+            // Only while on screen, because the system hides its own volume display for it.
+            ZStack {
+                if transition.isCovering { VolumeSlider() }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 24)
+            Image(systemName: "speaker.wave.3.fill")
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+    }
+
+    private var lyricsButton: some View {
+        PlayerToggle(
+            title: "Lyrics", systemImage: page == .lyrics ? "quote.bubble.fill" : "quote.bubble",
+            isOn: page == .lyrics
+        ) { show(.lyrics) }
+            .disabled(lyrics.isMissing)
+    }
+
+    private var queueButton: some View {
+        PlayerToggle(title: "Queue", systemImage: "list.bullet", isOn: page == .queue) { show(.queue) }
     }
 
     /// Choosing the page on screen goes back to the artwork.

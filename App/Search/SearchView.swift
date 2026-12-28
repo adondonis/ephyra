@@ -121,12 +121,8 @@ struct SearchView: View {
     }
 
     private func open(_ item: SearchItem) {
-        switch item {
-        case .artist(let artist): openPage(artist)
-        case .album(let album): openPage(HomeItem.album(album))
-        case .playlist(let playlist): openPage(HomeItem.playlist(playlist))
-        case .track(let track): player.play([track], from: String(localized: "Search"))
-        }
+        if case .track(let track) = item { player.play([track], from: String(localized: "Search")) }
+        if let page = item.page { openPage(page) }
     }
 
     private func remember(_ item: HomeItem) {
@@ -206,11 +202,11 @@ private struct RecentRow: View {
     var body: some View {
         HStack(spacing: 12) {
             ArtworkView(
-                artwork: artwork, pixels: 150, cornerRadius: isArtist ? 24 : 4, isFavorites: item.id.isFavorites
+                artwork: item.artwork, pixels: 150, cornerRadius: isArtist ? 24 : 4, isFavorites: item.id.isFavorites
             )
             .frame(width: 48)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(item.title)
                 Text(detail)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -231,24 +227,6 @@ private struct RecentRow: View {
 
     private var isArtist: Bool { if case .artist = item { true } else { false } }
     private var isTrack: Bool { if case .track = item { true } else { false } }
-
-    private var artwork: Artwork? {
-        switch item {
-        case .artist(let artist): artist.artwork
-        case .album(let album): album.artwork
-        case .track(let track): track.artwork
-        case .playlist(let playlist): playlist.artwork
-        }
-    }
-
-    private var title: String {
-        switch item {
-        case .artist(let artist): artist.name
-        case .album(let album): album.title
-        case .track(let track): track.title
-        case .playlist(let playlist): playlist.title
-        }
-    }
 
     private var detail: String {
         let (kind, artist): (String, String?) = switch item {
