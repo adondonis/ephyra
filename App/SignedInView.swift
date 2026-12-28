@@ -29,6 +29,7 @@ struct SignedInView: View {
     @State private var libraries: MusicLibraries
     @State private var transition = PlayerTransition()
     @State private var tabBar = TabBarState()
+    @State private var queueToast = QueueToast()
     @State private var tab = AppTab.home
     @State private var playlistRequest: PlaylistRequest?
     /// The pages open in each tab.
@@ -97,7 +98,7 @@ struct SignedInView: View {
         paths[tab, default: NavigationPath()].append(page)
     }
 
-    var body: some View {
+    private var tabs: some View {
         TabView(selection: $tab) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
                 HomeView(
@@ -122,10 +123,16 @@ struct SignedInView: View {
                     .id(libraries.revision)
             }
         }
+    }
+
+    var body: some View {
+        tabs
         .tabBarMinimizeBehavior(tabBar.minimizeBehavior)
         .miniPlayer(isShown: player.current != nil)
         .environment(\.pausesScrollingText, transition.isCovering)
         .accessibilityHidden(transition.isOpen)
+        // Below the full player.
+        .queueMessages()
         .overlay {
             // Always there, so that it can follow a finger at once.
             if player.current != nil {
@@ -155,6 +162,7 @@ struct SignedInView: View {
         .onChange(of: tab) { tabBar.scrolled(down: false) }
         .environment(transition)
         .environment(tabBar)
+        .environment(queueToast)
         .environment(artwork)
         .environment(player)
         .environment(favorites)

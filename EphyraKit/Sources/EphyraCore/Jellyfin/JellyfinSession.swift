@@ -125,9 +125,9 @@ extension JellyfinSession: MusicRepository {
         try await tracks(matching: nil, offset: offset, limit: limit)
     }
 
-    public func playlists(offset: Int, limit: Int) async throws -> Page<Playlist> {
+    public func playlists(sortedBy order: PlaylistOrder, offset: Int, limit: Int) async throws -> Page<Playlist> {
         async let favorites = offset == 0 ? favoriteSongs() : nil
-        var page = try await playlists(matching: nil, offset: offset, limit: limit)
+        var page = try await playlists(matching: nil, sortedBy: order, offset: offset, limit: limit)
         if let favorites = try await favorites, favorites.trackCount != 0 { page.items.insert(favorites, at: 0) }
         return page
     }
@@ -226,10 +226,16 @@ extension JellyfinSession: MusicRepository {
         return try await items(query, offset: offset, limit: limit) { $0.track(serverID: $1) }
     }
 
-    private func playlists(matching text: String?, offset: Int, limit: Int) async throws -> Page<Playlist> {
-        var query = [
-            "includeItemTypes": "Playlist", "mediaTypes": "Audio", "fields": "ChildCount", "sortBy": "SortName",
-        ]
+    private func playlists(
+        matching text: String?, sortedBy order: PlaylistOrder = .name, offset: Int, limit: Int
+    ) async throws -> Page<Playlist> {
+        var query = ["includeItemTypes": "Playlist", "mediaTypes": "Audio", "fields": "ChildCount"]
+        switch order {
+        case .name: query["sortBy"] = "SortName"
+        case .recentlyUpdated: query["sortBy"] = "DateLastContentAdded,SortName"
+        case .recentlyCreated: query["sortBy"] = "DateCreated,SortName"
+        }
+        if order != .name { query["sortOrder"] = "Descending,Ascending" }
         query["searchTerm"] = text
         return try await items(query, offset: offset, limit: limit, isFiltered: false) { $0.playlist(serverID: $1) }
     }
@@ -280,6 +286,17 @@ extension JellyfinSession: MusicRepository {
             "limit": String(limit),
         ])
         return page(response, offset: offset) { $0.track(serverID: $1) }
+    }
+
+    public func createPlaylist(named name: String) async throws {
+        struct Body: Encodable {
+            let name: String
+            let userId: String
+            let mediaType = "Audio"
+            /// The server's default is to show it to everyone.
+            let isPublic = false
+        }
+        try await http.send("POST", "Playlists", body: Body(name: name, userId: account.id.userID))
     }
 
     public func add(_ item: ItemID, toPlaylist id: ItemID) async throws {

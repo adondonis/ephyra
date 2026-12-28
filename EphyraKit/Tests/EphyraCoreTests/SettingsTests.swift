@@ -29,6 +29,11 @@ struct AppSettingsTests {
             settings.reportsPlays = false
             settings.theme = .dark
             settings.accent = .pink
+            settings.playlistOrder = .recentlyUpdated
+            let playlist = ItemID(serverID: "s", itemID: "p"), other = ItemID(serverID: "s", itemID: "o")
+            settings.setTrackOrder(.artist, of: playlist)
+            settings.setTrackOrder(.title, of: other)
+            settings.setTrackOrder(.playlist, of: other)
             settings.hiddenHomeSections = [.mostPlayed]
 
             let saved = AppSettings(defaults: defaults)
@@ -45,6 +50,8 @@ struct AppSettingsTests {
             #expect(!saved.reportsPlays)
             #expect(saved.theme == .dark)
             #expect(saved.accent == .pink)
+            #expect(saved.playlistOrder == .recentlyUpdated)
+            #expect(saved.trackOrder(of: playlist) == .artist && saved.trackOrder(of: other) == .playlist)
             #expect(saved.homeSections == [.recentlyPlayed, .recentlyAdded, .playlists])
 
             saved.usesOnlineLyrics = false
@@ -186,6 +193,35 @@ struct LibraryMergeTests {
         let parts = [try part([("1", "C"), ("2", "A")]), try part([("3", "B")])]
         let query = ["sortBy": "PlayCount,SortName", "sortOrder": "Ascending,Descending"]
         #expect(LibraryMerge(parts, query: query, cursor: start, limit: nil).items.map(\.id) == ["1", "3", "2"])
+    }
+}
+
+struct TrackOrderTests {
+    private func track(_ title: String, _ artist: String?, _ album: String?, disc: Int? = nil, _ number: Int) -> Track {
+        Track(
+            id: ItemID(serverID: "s", itemID: title), title: title, artist: artist, albumTitle: album, discNumber: disc,
+            trackNumber: number, isFavorite: false, playCount: 0
+        )
+    }
+
+    @Test func sortsSongs() {
+        let tracks = [
+            track("Song 10", "beta", "Z", 2), track("song 2", "Alpha", "Y", disc: 2, 1), track("Extra", nil, nil, 1),
+            track("Ä", "Alpha", "Y", 9), track("Song 1", "Beta", "Z", 1), track("Ä", "Alpha", "Y", 9),
+        ]
+        func titles(_ order: TrackOrder) -> [String] { order.sorted(tracks).map(\.title) }
+        #expect(titles(.playlist) == tracks.map(\.title))
+        #expect(titles(.recentlyAdded) == tracks.map(\.title).reversed())
+        #expect(titles(.title) == ["Ä", "Ä", "Extra", "Song 1", "song 2", "Song 10"])
+        #expect(titles(.artist) == ["Ä", "Ä", "song 2", "Song 1", "Song 10", "Extra"])
+        #expect(titles(.album) == ["Ä", "Ä", "song 2", "Song 1", "Song 10", "Extra"])
+    }
+
+    @Test func loadsWholePlaylists() async throws {
+        let server = FakeRepository(), id = ItemID(serverID: "s", itemID: "P")
+        let tracks = (0..<450).map { track("\($0)", nil, nil, $0) }
+        server.lists.withLock { $0["P"] = tracks }
+        #expect(try await server.allTracks(inPlaylist: id) == tracks)
     }
 }
 

@@ -294,15 +294,8 @@ public final class Downloads {
     }
 
     private func allTracks(of item: SearchItem) async throws -> [Track] {
-        guard case .playlist(let playlist) = item else { return try await source.tracks(inAlbum: item.id) }
-        var tracks: [Track] = [], offset: Int? = 0
-        while let start = offset {
-            let page = try await source.tracks(inPlaylist: playlist.id, offset: start, limit: 200)
-            try Task.checkCancellation()
-            tracks += page.items
-            offset = page.nextOffset
-        }
-        return tracks
+        if case .playlist = item { return try await source.allTracks(inPlaylist: item.id) }
+        return try await source.tracks(inAlbum: item.id)
     }
 
     private func set(_ tracks: [Track], for id: ItemID) {

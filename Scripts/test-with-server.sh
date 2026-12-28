@@ -98,6 +98,7 @@ base64 -w0 "$work/alice.png" | curl -fsS -m 20 "$url/UserImage?userId=$user" -H 
 api POST Users/New '{"Name":"bob","Password":"bob-password"}' > /dev/null
 api POST Users/New '{"Name":"carol","Password":"carol-password"}' > /dev/null
 api POST Users/New '{"Name":"dave","Password":"dave-password"}' > /dev/null
+api POST Users/New '{"Name":"frank","Password":"frank-password"}' > /dev/null
 erin=$(api POST Users/New '{"Name":"erin","Password":"erin-password"}' | jq -r .Id)
 # No online metadata: lookups for made-up albums are slow and would make the tests depend on other sites.
 options() { jq -n --arg path "$work/$1" '{LibraryOptions: {

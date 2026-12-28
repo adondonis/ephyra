@@ -3,13 +3,48 @@ import SwiftUI
 
 struct PlaylistView: View {
     let playlist: Playlist
-    @State private var tracks: Pager<Track>
+    let repository: any MusicRepository
 
-    init(playlist: Playlist, repository: any MusicRepository) {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        // Separate, because the first list already depends on the order.
+        PlaylistPage(playlist: playlist, repository: repository, order: settings.trackOrder(of: playlist.id))
+    }
+}
+
+private struct PlaylistPage: View {
+    let playlist: Playlist
+    let repository: any MusicRepository
+    let order: TrackOrder
+    @State private var tracks: Pager<Track>
+    /// The order that `tracks` has.
+    @State private var shownOrder: TrackOrder
+    @Environment(AppSettings.self) private var settings
+
+    init(playlist: Playlist, repository: any MusicRepository, order: TrackOrder) {
         self.playlist = playlist
-        _tracks = State(initialValue: Pager {
-            try await repository.tracks(inPlaylist: playlist.id, offset: $0, limit: 100)
-        })
+        self.repository = repository
+        self.order = order
+        _tracks = State(initialValue: Self.tracks(of: playlist, in: order, from: repository))
+        _shownOrder = State(initialValue: order)
+    }
+
+    private static func tracks(
+        of playlist: Playlist, in order: TrackOrder, from repository: any MusicRepository
+    ) -> Pager<Track> {
+        Pager { offset in
+            // Only the server's own order can come in parts.
+            guard order == .playlist else {
+                return Page(items: order.sorted(try await repository.allTracks(inPlaylist: playlist.id)), nextOffset: nil)
+            }
+            return try await repository.tracks(inPlaylist: playlist.id, offset: offset, limit: 100)
+        }
+    }
+
+    /// The favorite songs come by title, and without a trace of when they were added.
+    private var orders: [TrackOrder] {
+        playlist.isFavorites ? [.playlist, .artist, .album] : TrackOrder.allCases
     }
 
     var body: some View {
@@ -30,10 +65,37 @@ struct PlaylistView: View {
         } more: {
             EmptyView()
         }
+        .task(id: order) {
+            guard order != shownOrder else { return }
+            // The old list stays until the new one is there.
+            let latest = Self.tracks(of: playlist, in: order, from: repository)
+            await latest.loadMore()
+            guard !Task.isCancelled else { return }
+            tracks = latest
+            shownOrder = order
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu("More", systemImage: "ellipsis") { PinButton(item: .playlist(playlist)) }
+                Menu("More", systemImage: "ellipsis") {
+                    PinButton(item: .playlist(playlist))
+                    Picker(selection: Binding { order } set: { settings.setTrackOrder($0, of: playlist.id) }) {
+                        ForEach(orders, id: \.self) { Text(title(of: $0)) }
+                    } label: {
+                        Label("Sort By", systemImage: "arrow.up.arrow.down")
+                    }
+                    .pickerStyle(.menu)
+                }
             }
+        }
+    }
+
+    private func title(of order: TrackOrder) -> LocalizedStringKey {
+        switch order {
+        case .playlist: playlist.isFavorites ? "Title" : "Playlist Order"
+        case .recentlyAdded: "Recently Added"
+        case .title: "Title"
+        case .artist: "Artist"
+        case .album: "Album"
         }
     }
 }

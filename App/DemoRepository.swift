@@ -95,7 +95,8 @@ struct DemoRepository: MusicRepository, PlaybackSource {
     func otherAlbums(byArtistOf album: Album, limit: Int) async throws -> [Album] {
         allAlbums.filter { $0.id != album.id }
     }
-    func playlists(offset: Int, limit: Int) async throws -> Page<Playlist> {
+    func createPlaylist(named name: String) async throws {}
+    func playlists(sortedBy order: PlaylistOrder, offset: Int, limit: Int) async throws -> Page<Playlist> {
         Page(items: [
             .favorites(serverID: "demo", trackCount: allTracks.count),
             Playlist(id: id("mix"), title: "Evening Mix", trackCount: 12),

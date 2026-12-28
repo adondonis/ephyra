@@ -145,6 +145,7 @@ private struct DownloadedSongsView: View {
                     ArtworkView(artwork: track.artwork, pixels: 150, cornerRadius: 4)
                         .frame(width: 44)
                 }
+                .swipesToQueue(track)
             }
         }
         .listStyle(.plain)

@@ -145,6 +145,7 @@ struct SongsView: View {
                     ArtworkView(artwork: track.artwork, pixels: 150, cornerRadius: 4)
                         .frame(width: 44)
                 }
+                .swipesToQueue(track)
             }
             PagerFooter(pager: tracks)
                 .listRowSeparator(.hidden)

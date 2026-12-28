@@ -217,6 +217,50 @@ struct PlayQueueTests {
         #expect(queue.current.track.title == "m")
     }
 
+    @Test func queuedTracksComeAfterEarlierOnesButBeforeTheRest() throws {
+        var queue = try #require(PlayQueue(tracks("a", "b", "c")))
+        queue.addSimilar(tracks("x"))
+        queue.addToQueue(tracks("n"))
+        queue.addToQueue(tracks("m"))
+        queue.addNext(tracks("l"))
+        #expect(runs(queue) == ["next: lnm", "source: bc", "similar: x"])
+        queue.setShuffled(true)
+        queue.addToQueue(tracks("o"))
+        #expect(queue.upNextRuns.first?.entries.map(\.track.title) == ["l", "n", "m", "o"])
+        queue.setShuffled(false)
+        #expect(titles(queue) == ["a", "l", "n", "m", "o", "b", "c", "x"])
+        queue.removeAdded()
+        #expect(titles(queue) == ["a", "b", "c", "x"])
+    }
+
+    @Test func skippingAheadKeepsQueuedTracks() throws {
+        var queue = try #require(PlayQueue(tracks("a", "b", "c", "d")))
+        queue.addNext(tracks("n", "m", "o"))
+        queue.skip(to: 2)
+        #expect(queue.current.track.title == "c")
+        #expect(runs(queue) == ["next: nmo", "source: d"])
+        // Among the queued ones, it goes on from there.
+        queue.skip(to: try #require(queue.upNext.dropFirst().first).id)
+        #expect(queue.current.track.title == "m")
+        #expect(runs(queue) == ["next: o", "source: d"])
+        queue.setShuffled(true)
+        queue.setShuffled(false)
+        #expect(titles(queue) == ["a", "b", "c", "n", "m", "o", "d"])
+    }
+
+    @Test func queuedTracksDoNotRepeat() throws {
+        var queue = try #require(PlayQueue(tracks("a", "b")))
+        queue.repeatMode = .all
+        _ = queue.moveToNext()
+        queue.addToQueue(tracks("n"))
+        var moves = [queue.moveToNext()]
+        #expect(queue.current.track.title == "n")
+        moves += [queue.moveToNext()]
+        #expect(moves == [true, true])
+        #expect(queue.current.track.title == "a")
+        #expect(titles(queue) == ["a", "b"])
+    }
+
     @Test func nextTracksComeBeforeSimilarOnes() throws {
         var queue = try #require(PlayQueue(tracks("a")))
         queue.addSimilar(tracks("x", "y"))
@@ -511,6 +555,60 @@ struct PlayerTests {
         #expect(engine.loaded == ["a"])
         engine.onEvent?(.finished)
         #expect(engine.loaded == ["a", "n"])
+    }
+
+    @Test func otherMusicAsksBeforeItClearsTheQueue() {
+        player.addToQueue(tracks("a", "b"))
+        #expect(engine.loaded == ["a"])
+        // Only an album so far, which needs no question.
+        player.play(tracks("c", "d"))
+        #expect(!player.isAskingToClearQueue)
+        player.addToQueue(tracks("n"))
+        player.play(tracks("e", "f"))
+        #expect(player.isAskingToClearQueue)
+        #expect(queued == ["c", "n", "d"])
+        player.keepQueue()
+        #expect(!player.isAskingToClearQueue)
+        #expect(engine.loaded == ["a", "c"])
+        player.play(tracks("e", "f"))
+        player.clearQueueAndPlay()
+        #expect(!player.isAskingToClearQueue)
+        #expect(queued == ["e", "f"])
+        #expect(engine.loaded == ["a", "c", "e"])
+        // Nothing is lost once the queued songs have played.
+        player.addToQueue(tracks("n"))
+        player.next()
+        player.play(tracks("g"))
+        #expect(player.current?.title == "g")
+        player.addToQueue(tracks("n"))
+        player.clearQueue()
+        #expect(queued == ["g"])
+    }
+
+    @Test func listLoadsOnWhileAskingToClearTheQueue() async {
+        let list = SlowList("a", "b", "c")
+        await list.pager.loadMore()
+        player.play(tracks("x"))
+        player.addToQueue(tracks("n"))
+        player.play(list.pager)
+        list.open()
+        await list.pager.loadAll()
+        player.clearQueueAndPlay()
+        await player.finishLoadingRest()
+        #expect(queued == ["a", "b", "c"])
+    }
+
+    @Test func stationKeepsQueuedSongs() async {
+        player.play(tracks("a", "b"))
+        player.addToQueue(tracks("n"))
+        player.startStation()
+        await player.finishFindingSimilar()
+        #expect(queued == ["a", "n", "x", "y"])
+        player.startStation(from: tracks("c")[0])
+        #expect(player.isAskingToClearQueue)
+        player.clearQueueAndPlay()
+        await player.finishFindingSimilar()
+        #expect(queued == ["c", "x", "y"])
     }
 
     @Test func stationReplacesTheQueueWithoutInterrupting() async {

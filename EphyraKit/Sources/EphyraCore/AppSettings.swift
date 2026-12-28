@@ -59,6 +59,20 @@ public final class AppSettings {
         didSet { save(hiddenHomeSections.map(\.rawValue), "hiddenHomeSections") }
     }
 
+    /// Chosen on the page of playlists itself.
+    public var playlistOrder: PlaylistOrder { didSet { save(playlistOrder.rawValue, "playlistOrder") } }
+
+    /// By the ID of the playlist. Only those that are not in their own order.
+    private var trackOrders: [String: String] { didSet { save(trackOrders, "trackOrders") } }
+
+    public func trackOrder(of playlist: ItemID) -> TrackOrder {
+        trackOrders[playlist.itemID].flatMap(TrackOrder.init) ?? .playlist
+    }
+
+    public func setTrackOrder(_ order: TrackOrder, of playlist: ItemID) {
+        trackOrders[playlist.itemID] = order == .playlist ? nil : order.rawValue
+    }
+
     private let defaults: UserDefaults?
 
     /// - Parameter defaults: Where to save. Nil keeps everything in memory only.
@@ -85,6 +99,8 @@ public final class AppSettings {
         reportsPlays = value("reportsPlays", or: true)
         theme = AppTheme(rawValue: value("theme", or: "")) ?? .system
         accent = AccentChoice(rawValue: value("accent", or: "")) ?? .blue
+        playlistOrder = PlaylistOrder(rawValue: value("playlistOrder", or: "")) ?? .name
+        trackOrders = value("trackOrders", or: [:])
         let hidden: [String] = value("hiddenHomeSections", or: [])
         hiddenHomeSections = Set(hidden.compactMap(HomeSection.init))
     }

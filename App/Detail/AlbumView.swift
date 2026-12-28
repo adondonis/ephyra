@@ -6,7 +6,6 @@ struct AlbumView: View {
     @State private var album: Album
     @State private var tracks: Pager<Track>
     @State private var otherAlbums: [Album] = []
-    @Environment(Player.self) private var player
     @Environment(Favorites.self) private var favorites
     @Environment(\.openPage) private var openPage
     @Environment(\.addToPlaylist) private var addToPlaylist
@@ -88,10 +87,8 @@ struct AlbumView: View {
                         Button("Add to Playlist", systemImage: "text.badge.plus") { addToPlaylist(album.id) }
                     }
                     Section {
-                        Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                            player.playNext(tracks.items)
-                        }
-                        .disabled(tracks.items.isEmpty)
+                        QueueButtons(tracks: tracks.items)
+                            .disabled(tracks.items.isEmpty)
                     }
                     if let openArtist {
                         Section { Button("Go to Artist", systemImage: "music.microphone", action: openArtist) }

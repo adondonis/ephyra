@@ -1,5 +1,19 @@
 import Foundation
 
+public enum PlaylistOrder: String, CaseIterable, Sendable {
+    case name
+    /// The ones that songs were added to last come first.
+    case recentlyUpdated
+    case recentlyCreated
+}
+
+extension MusicRepository {
+    /// By name.
+    public func playlists(offset: Int, limit: Int) async throws -> Page<Playlist> {
+        try await playlists(sortedBy: .name, offset: offset, limit: limit)
+    }
+}
+
 /// Where views get their music. Downloads can later provide a second implementation.
 public protocol MusicRepository: Sendable {
     func musicLibraries() async throws -> [MusicLibrary]
@@ -35,7 +49,9 @@ public protocol MusicRepository: Sendable {
     func genres(offset: Int, limit: Int) async throws -> Page<Genre>
     func albums(inGenre id: ItemID, offset: Int, limit: Int) async throws -> Page<Album>
     /// The favorite songs come first, as a playlist of their own, if there are any.
-    func playlists(offset: Int, limit: Int) async throws -> Page<Playlist>
+    func playlists(sortedBy order: PlaylistOrder, offset: Int, limit: Int) async throws -> Page<Playlist>
+    /// An empty one, which other users of the server cannot see.
+    func createPlaylist(named name: String) async throws
     /// Ordered by disc, then track number.
     func tracks(inAlbum id: ItemID) async throws -> [Track]
     /// In playlist order. The same track can appear more than once.

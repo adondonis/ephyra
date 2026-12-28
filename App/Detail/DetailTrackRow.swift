@@ -33,6 +33,8 @@ struct DetailTrackRow<Leading: View>: View {
             }
             Menu("More", systemImage: "ellipsis") {
                 TrackMenu(track: track, isFavorite: isFavorite) { favorites.set(!isFavorite, for: track.id) }
+                Section { QueueButtons(tracks: [track]) }
+                    .labelStyle(.titleAndIcon)
                 RemoveDownloadButton(item: .track(track))
             }
             .menuOrder(.fixed)
@@ -53,6 +55,7 @@ struct DetailTrackRow<Leading: View>: View {
             }
         }
         .animation(Motion.detail, value: isFavorite)
+        .swipesToQueue(track)
         // The menu's touch area reaches into the margin.
         .listRowInsets(EdgeInsets(top: 0, leading: DetailMetrics.margin, bottom: 0, trailing: 12))
         .alignmentGuide(.listRowSeparatorLeading) { _ in titleStart }

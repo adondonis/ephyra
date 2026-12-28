@@ -103,6 +103,7 @@ struct TrackButton<Leading: View>: View {
         .contextMenu {
             DownloadMenuButton(item: .track(track))
             PinButton(item: .track(track))
+            Section { QueueButtons(tracks: [track]) }
             RemoveDownloadButton(item: .track(track))
         }
     }

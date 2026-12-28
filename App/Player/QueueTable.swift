@@ -173,8 +173,11 @@ struct QueueTable: UIViewRepresentable {
             switch item {
             case .header(let section, let source):
                 cell.configurationUpdateHandler = nil
-                cell.contentConfiguration = UIHostingConfiguration { 
-                    QueueHeader(title: section.kind.title, source: source)
+                cell.contentConfiguration = UIHostingConfiguration { [player] in
+                    QueueHeader(
+                        title: section.kind.title, source: source,
+                        clear: section.kind == .upNext(.next) ? { player.clearQueue() } : nil
+                    )
                 }
                     .margins(.horizontal, 0)
                     .margins(.vertical, 4)
@@ -268,7 +271,7 @@ private extension QueueTable.Section.Kind {
     var title: LocalizedStringKey {
         switch self {
         case .history: "History"
-        case .upNext(.next): "Playing Next"
+        case .upNext(.next): "Queue"
         case .upNext: "Continue Playing"
         case .nothingUpNext: "Nothing Up Next"
         }
@@ -278,12 +281,23 @@ private extension QueueTable.Section.Kind {
 private struct QueueHeader: View {
     let title: LocalizedStringKey
     let source: String?
+    /// For the songs that the user added.
+    let clear: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let clear {
+                    Button("Clear", action: clear)
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(PressableStyle())
+                        .accessibilityLabel("Clear Queue")
+                }
+            }
             if let source, !source.isEmpty {
                 Text("From \(source)")
                     .lineLimit(1)

@@ -56,6 +56,11 @@ public final class Player {
 
     public private(set) var sleepTimer: SleepTimer?
 
+    /// Starts other music, once the user agrees to lose the songs that they added to the queue.
+    private var waiting: (() -> Void)?
+    /// Whether to ask the user about that. Answer with `clearQueueAndPlay` or `keepQueue`.
+    public var isAskingToClearQueue: Bool { waiting != nil }
+
     /// What the current track was loaded with.
     private var quality = StreamingQuality.original
     /// What the server converts the current track to. Nil if it does not, or while that is not known.
@@ -204,7 +209,7 @@ public final class Player {
 
     public func skip(to entry: PlayQueue.Entry.ID) {
         guard queue != nil else { return }
-        queue?.move(to: entry)
+        queue?.skip(to: entry)
         startCurrent()
     }
 
@@ -277,8 +282,32 @@ public final class Player {
         display?.update(from: self)
     }
 
-    /// Plays similar music after the current track, which goes on without interruption, instead of the queue so far.
-    /// Changes nothing if there is no similar music.
+    /// Puts tracks after those that the user added before, but ahead of the rest of the album or playlist. Plays them
+    /// if there is no current track.
+    public func addToQueue(_ tracks: [Track]) {
+        guard queue != nil else { return play(tracks) }
+        queue?.addToQueue(tracks)
+        display?.update(from: self)
+    }
+
+    /// Removes the songs that the user added. The album or playlist goes on.
+    public func clearQueue() {
+        queue?.removeAdded()
+        display?.update(from: self)
+    }
+
+    public func clearQueueAndPlay() {
+        let play = waiting
+        waiting = nil
+        play?()
+    }
+
+    public func keepQueue() {
+        waiting = nil
+    }
+
+    /// Plays similar music after the current track, which goes on without interruption, instead of the album or
+    /// playlist. Songs that the user added still come first. Changes nothing if there is no similar music.
     public func startStation() {
         guard let entry = queue?.current else { return }
         cancelFindingSimilar()
@@ -291,7 +320,9 @@ public final class Player {
                   let track = current, track.id == entry.track.id else { return findSimilar() }
             cancelLoadingRest()
             isAutoplayOn = true
+            let added = queue?.added ?? []
             queue = PlayQueue([track])
+            queue?.addToQueue(added)
             queue?.addSimilar(tracks)
             display?.update(from: self)
         }
@@ -299,8 +330,8 @@ public final class Player {
 
     /// Plays a track, unless it is playing already, and similar music after it.
     public func startStation(from track: Track) {
-        if current?.id != track.id { play([track]) }
-        startStation()
+        guard current?.id != track.id else { return startStation() }
+        start(PlayQueue([track])) { [weak self] in self?.startStation() }
     }
 
     /// Moves a track that is still to come. Positions count from the next track.
@@ -320,6 +351,7 @@ public final class Player {
         cancelFindingSimilar()
         cancelLoadingRest()
         cancelSleepTimer()
+        waiting = nil
         queue = nil
         history = []
         begun = nil
@@ -331,14 +363,35 @@ public final class Player {
 
     // MARK: Playing the current track
 
-    /// - Parameter list: Where the tracks in the queue are from, if there may be more to load.
-    private func start(_ new: PlayQueue?, continuingWith list: Pager<Track>? = nil) {
-        guard var new else { return }
+    /// Asks first if this would lose songs that the user added to the queue.
+    /// - Parameters:
+    ///   - list: Where the tracks in the queue are from, if there may be more to load.
+    ///   - then: Called once the new queue plays.
+    private func start(
+        _ new: PlayQueue?, continuingWith list: Pager<Track>? = nil, then: @escaping () -> Void = {}
+    ) {
+        guard let new else { return }
+        guard queue?.added.isEmpty != false else {
+            return waiting = { [weak self] in
+                self?.replaceQueue(with: new, continuingWith: list)
+                then()
+            }
+        }
+        waiting = nil
+        replaceQueue(with: new, continuingWith: list)
+        then()
+    }
+
+    private func replaceQueue(with new: PlayQueue, continuingWith list: Pager<Track>?) {
         cancelFindingSimilar()
         cancelLoadingRest()
-        if let list, list.nextOffset != nil { rest = (list, list.items.count) }
-        new.repeatMode = queue?.repeatMode ?? .off
+        // The list may have loaded more while the user was asked.
+        if let list, list.nextOffset != nil || list.items.count > new.entries.count {
+            rest = (list, new.entries.count)
+        }
+        let repeatMode = queue?.repeatMode ?? .off
         queue = new
+        queue?.repeatMode = repeatMode
         startCurrent()
     }
 

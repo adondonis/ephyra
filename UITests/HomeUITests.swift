@@ -18,5 +18,14 @@ final class HomeUITests: XCTestCase {
         playlists.tap()
         XCTAssertTrue(app.navigationBars["Playlists"].waitForExistence(timeout: 10))
         attachScreenshot(named: "playlists")
+
+        app.buttons["Sort"].tap()
+        XCTAssertTrue(app.buttons["Recently Updated"].waitForExistence(timeout: 10))
+        attachScreenshot(named: "playlists-sort")
+        app.buttons["Recently Updated"].tap()
+        app.buttons["New Playlist"].tap()
+        XCTAssertTrue(app.alerts["New Playlist"].waitForExistence(timeout: 10))
+        attachScreenshot(named: "new-playlist")
+        app.alerts.buttons["Cancel"].tap()
     }
 }

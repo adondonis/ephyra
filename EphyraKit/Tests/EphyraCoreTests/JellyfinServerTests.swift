@@ -346,6 +346,29 @@ struct JellyfinServerTests {
             == ["Zulu", "Mike", "Yankee", "Bravo"])
     }
 
+    @Test func createsAndSortsPlaylists() async throws {
+        // An account of its own, whose playlists no other test touches.
+        let session = try await session("frank")
+        for name in ["Beta", "Alpha", "Gamma & Co."] {
+            try await session.createPlaylist(named: name)
+            // The server keeps these dates in whole seconds.
+            try await Task.sleep(for: .milliseconds(1100))
+        }
+        func names(_ order: PlaylistOrder) async throws -> [String] {
+            // What others share is in the list too.
+            try await session.playlists(sortedBy: order, offset: 0, limit: 50).items.map(\.title)
+                .filter { ["Alpha", "Beta", "Gamma & Co."].contains($0) }
+        }
+        #expect(try await names(.name) == ["Alpha", "Beta", "Gamma & Co."])
+        #expect(try await names(.recentlyCreated) == ["Gamma & Co.", "Alpha", "Beta"])
+        let beta = try #require(try await session.playlists(offset: 0, limit: 50).items.first { $0.title == "Beta" })
+        try await session.add(try await track("Solo", in: session).id, toPlaylist: beta.id)
+        #expect(try await names(.recentlyUpdated).first == "Beta")
+
+        let others = try await self.session("bob").playlists(offset: 0, limit: 50).items
+        #expect(!others.contains { $0.title == "Beta" })
+    }
+
     // MARK: Libraries
 
     /// The only account that can see the second library.

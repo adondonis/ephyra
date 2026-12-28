@@ -62,6 +62,48 @@ final class PlayerUITests: XCTestCase {
     }
 
     @MainActor
+    func testSwipesSongsToTheQueue() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launch()
+        func button(_ format: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: format)).firstMatch
+        }
+
+        let album = button("label BEGINSWITH 'Paper Lanterns'")
+        XCTAssertTrue(album.waitForExistence(timeout: 30))
+        album.tap()
+        let song = button("label CONTAINS 'Song 2'")
+        XCTAssertTrue(song.waitForExistence(timeout: 10))
+        song.tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 10))
+        button("label CONTAINS 'Song 1'").swipeRight(velocity: .slow)
+        XCTAssertTrue(app.buttons["Play Next"].waitForExistence(timeout: 10))
+        XCTAssertLessThan(app.buttons["Add to Queue"].frame.minX, app.buttons["Play Next"].frame.minX)
+        attachScreenshot(named: "swipe-to-queue")
+        app.buttons["Add to Queue"].tap()
+        XCTAssertTrue(app.staticTexts["Added to Queue"].waitForExistence(timeout: 2))
+        attachScreenshot(named: "queue-toast")
+        XCTAssertTrue(app.buttons["Add to Queue"].waitForNonExistence(timeout: 10))
+
+        song.tap()
+        XCTAssertTrue(app.alerts.buttons["Clear Queue"].waitForExistence(timeout: 10))
+        attachScreenshot(named: "clear-queue")
+        app.alerts.buttons["Cancel"].tap()
+
+        button("label BEGINSWITH 'Song 2, The Examples'").tap()
+        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 10))
+        app.buttons["Queue"].tap()
+        XCTAssertTrue(app.buttons["Clear Queue"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Continue Playing"].exists)
+        attachScreenshot(named: "queue")
+        app.buttons["Clear Queue"].tap()
+        XCTAssertTrue(app.buttons["Clear Queue"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Continue Playing"].exists)
+    }
+
+    @MainActor
     func testMenusOfASongFromAPlaylist() {
         continueAfterFailure = false
         let app = XCUIApplication()

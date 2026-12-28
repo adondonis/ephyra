@@ -2,16 +2,97 @@ import EphyraCore
 import SwiftUI
 
 struct PlaylistsView: View {
-    @State private var playlists: Pager<Playlist>
-
-    init(repository: any MusicRepository) {
-        _playlists = State(initialValue: Pager { try await repository.playlists(offset: $0, limit: 50) })
+    private struct Request: Equatable {
+        let order: PlaylistOrder
+        /// Goes up to load the list again.
+        let revision: Int
     }
 
+    let repository: any MusicRepository
+
+    @Environment(AppSettings.self) private var settings
+    @State private var playlists: Pager<Playlist>?
+    /// What `playlists` was loaded for.
+    @State private var loaded: Request?
+    @State private var revision = 0
+    @State private var isNaming = false
+    @State private var name = ""
+    @State private var failure: String?
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     var body: some View {
-        PagedGrid(pager: playlists, empty: "No Playlists", item: HomeItem.playlist)
-            .navigationTitle("Playlists")
-            .toolbarTitleDisplayMode(.large)
+        @Bindable var settings = settings
+        let request = Request(order: settings.playlistOrder, revision: revision)
+        Group {
+            if let playlists {
+                PagedGrid(pager: playlists, empty: "No Playlists", item: HomeItem.playlist)
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .navigationTitle("Playlists")
+        .toolbarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Menu("Sort", systemImage: "arrow.up.arrow.down") {
+                    Picker("Sort By", selection: $settings.playlistOrder) {
+                        ForEach(PlaylistOrder.allCases, id: \.self) { Text($0.title) }
+                    }
+                }
+                Button("New Playlist", systemImage: "plus") {
+                    name = ""
+                    isNaming = true
+                }
+            }
+        }
+        .task(id: request) {
+            // Coming back from a playlist starts this again.
+            guard loaded != request else { return }
+            // The old list stays until the new one is there.
+            let latest = Pager { [repository] in
+                try await repository.playlists(sortedBy: request.order, offset: $0, limit: 50)
+            }
+            await latest.loadMore()
+            guard !Task.isCancelled else { return }
+            playlists = latest
+            loaded = request
+        }
+        .alert("New Playlist", isPresented: $isNaming) {
+            TextField("Name", text: $name)
+            Button("Cancel", role: .cancel) {}
+            Button("Create", action: create)
+                .disabled(trimmedName.isEmpty)
+        }
+        .alert(
+            "Could Not Create Playlist", isPresented: Binding { failure != nil } set: { if !$0 { failure = nil } }
+        ) {} message: {
+            Text(failure ?? "")
+        }
+    }
+
+    private func create() {
+        let name = trimmedName
+        guard !name.isEmpty else { return }
+        Task {
+            do {
+                try await repository.createPlaylist(named: name)
+                revision += 1
+            } catch {
+                failure = errorMessage(for: error)
+            }
+        }
+    }
+}
+
+private extension PlaylistOrder {
+    var title: LocalizedStringKey {
+        switch self {
+        case .name: "Name"
+        case .recentlyUpdated: "Recently Updated"
+        case .recentlyCreated: "Recently Created"
+        }
     }
 }
 

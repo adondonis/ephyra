@@ -24,17 +24,17 @@ struct SearchView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
+            // A list, because only its rows can be swiped.
+            List {
                 // Older results stay on screen while typing.
                 if !query.isEmpty, failure == nil, let results = found?.results {
-                    list(results)
+                    rows(for: results)
                 } else if query.isEmpty, !recent.items.isEmpty {
-                    recentList
+                    recentRows
                 }
             }
+            .listStyle(.plain)
             .scrollingMovesTabBar()
-            // Without content it has no width, which would leave none for the overlay either.
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay { status }
             .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Search")
@@ -97,27 +97,26 @@ struct SearchView: View {
         }
     }
 
-    private var recentList: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Recently Searched")
-                    .font(.title2.bold())
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button("Clear") {
-                    withAnimation(Motion.tap) { recent.clear() }
-                }
-                .accessibilityLabel("Clear Recent Searches")
+    @ViewBuilder private var recentRows: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Recently Searched")
+                .font(.title2.bold())
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button("Clear") {
+                withAnimation(Motion.tap) { recent.clear() }
             }
-            VStack(spacing: 0) {
-                ForEach(recent.items) { item in
-                    Button { open(item) } label: { RecentRow(item: item) }
-                        .buttonStyle(.plain)
-                    Divider()
-                }
-            }
+            // Otherwise a tap anywhere in the row counts.
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Clear Recent Searches")
         }
-        .padding()
+        .listRowInsets(Self.insets(top: 16, bottom: 4))
+        .listRowSeparator(.hidden)
+        rows(recent.items) { item in
+            Button { open(item) } label: { RecentRow(item: item) }
+                .buttonStyle(.plain)
+                .swipesToQueue(item.track)
+        }
     }
 
     private func open(_ item: SearchItem) {
@@ -132,67 +131,76 @@ struct SearchView: View {
         }
     }
 
-    private func list(_ results: SearchResults) -> some View {
-        LazyVStack(alignment: .leading, spacing: 28) {
-            if !results.artists.isEmpty {
-                section("Artists") {
-                    rows(results.artists) { artist in
-                        Button {
-                            recent.add(.artist(artist))
-                            openPage(artist)
-                        } label: {
-                            ArtistRow(artist: artist)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                    }
+    @ViewBuilder private func rows(for results: SearchResults) -> some View {
+        if !results.artists.isEmpty {
+            heading("Artists")
+            rows(results.artists) { artist in
+                Button {
+                    recent.add(.artist(artist))
+                    openPage(artist)
+                } label: {
+                    ArtistRow(artist: artist)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(.rect)
                 }
-            }
-            if !results.albums.isEmpty {
-                section("Albums") { CardRow(items: results.albums.map(HomeItem.album), onOpen: remember) }
-            }
-            if !results.tracks.isEmpty {
-                section("Songs") {
-                    rows(results.tracks) { track in
-                        TrackButton(track: track, artist: track.artist) {
-                            recent.add(.track(track))
-                            player.play([track], from: String(localized: "Search"))
-                        } leading: {
-                            ArtworkView(artwork: track.artwork, pixels: 150, cornerRadius: 4)
-                                .frame(width: 44)
-                        }
-                    }
-                }
-            }
-            if !results.playlists.isEmpty {
-                section("Playlists") { CardRow(items: results.playlists.map(HomeItem.playlist), onOpen: remember) }
+                .buttonStyle(.plain)
             }
         }
-        .padding(.vertical)
+        if !results.albums.isEmpty {
+            heading("Albums")
+            cards(results.albums.map(HomeItem.album))
+        }
+        if !results.tracks.isEmpty {
+            heading("Songs")
+            rows(results.tracks) { track in
+                TrackButton(track: track, artist: track.artist) {
+                    recent.add(.track(track))
+                    player.play([track], from: String(localized: "Search"))
+                } leading: {
+                    ArtworkView(artwork: track.artwork, pixels: 150, cornerRadius: 4)
+                        .frame(width: 44)
+                }
+                .swipesToQueue(track)
+            }
+        }
+        if !results.playlists.isEmpty {
+            heading("Playlists")
+            cards(results.playlists.map(HomeItem.playlist))
+        }
     }
 
-    private func section(_ title: LocalizedStringKey, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.title2.bold())
-                .accessibilityAddTraits(.isHeader)
-                .padding(.horizontal)
-            content()
-        }
+    private static func insets(top: CGFloat, bottom: CGFloat) -> EdgeInsets {
+        EdgeInsets(top: top, leading: 16, bottom: bottom, trailing: 16)
+    }
+
+    private func heading(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.title2.bold())
+            .accessibilityAddTraits(.isHeader)
+            .listRowInsets(Self.insets(top: 20, bottom: 4))
+            .listRowSeparator(.hidden)
+    }
+
+    private func cards(_ items: [HomeItem]) -> some View {
+        CardRow(items: items, onOpen: remember)
+            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+            .listRowSeparator(.hidden)
     }
 
     private func rows<Item: Identifiable>(
         _ items: [Item], @ViewBuilder row: @escaping (Item) -> some View
     ) -> some View {
-        VStack(spacing: 8) {
-            ForEach(items) { item in
-                row(item)
-                Divider()
-            }
+        ForEach(items) { item in
+            row(item)
+                .listRowInsets(Self.insets(top: 4, bottom: 4))
+                // The heading is right above the first one.
+                .listRowSeparator(item.id == items.first?.id ? .hidden : .automatic, edges: .top)
         }
-        .padding(.horizontal)
     }
+}
+
+private extension SearchItem {
+    var track: Track? { if case .track(let track) = self { track } else { nil } }
 }
 
 /// Something found earlier, with what kind of thing it is.

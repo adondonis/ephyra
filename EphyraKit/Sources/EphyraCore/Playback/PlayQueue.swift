@@ -8,7 +8,7 @@ public struct PlayQueue: Sendable {
     public enum Origin: Hashable, Sendable {
         /// Part of the album, playlist or list that the user started.
         case source
-        /// Added by the user, to come next.
+        /// Added by the user, to come before the rest of the source.
         case next
         /// Added because it is similar, not chosen by the user. These always come last.
         case similar
@@ -71,7 +71,13 @@ public struct PlayQueue: Sendable {
     /// False at the end of the queue.
     public mutating func moveToNext() -> Bool {
         guard hasNext else { return false }
-        index = (index + 1) % entries.count
+        if index + 1 < entries.count {
+            index += 1
+        } else {
+            // Only what the user started repeats, not what they added to hear once.
+            entries.removeAll { $0.origin == .next }
+            index = 0
+        }
         return true
     }
 
@@ -84,6 +90,17 @@ public struct PlayQueue: Sendable {
 
     public mutating func move(to id: Entry.ID) {
         index = entries.firstIndex { $0.id == id } ?? index
+    }
+
+    /// Like `move(to:)`, but tracks that the user added still come next if this passes over them to one that the user
+    /// did not add.
+    public mutating func skip(to id: Entry.ID) {
+        let passed = upNext.prefix { $0.id != id }.filter { $0.origin == .next }
+        move(to: id)
+        guard current.id == id, current.origin != .next, !passed.isEmpty else { return }
+        entries.removeAll(where: passed.contains)
+        move(to: id)
+        insert(passed, at: index + 1)
     }
 
     /// Both positions count within `upNext`. As in a list, the destination is where the entry goes before it is
@@ -99,12 +116,37 @@ public struct PlayQueue: Sendable {
 
     /// Puts tracks right after the current one, also once shuffling is undone.
     mutating func addNext(_ tracks: [Track]) {
+        insert(added(tracks), at: index + 1)
+    }
+
+    /// Puts tracks after those that the user added before, but ahead of the rest of the source.
+    mutating func addToQueue(_ tracks: [Track]) {
+        insert(added(tracks), at: endOfAdded)
+    }
+
+    /// Removes the tracks to come that the user added.
+    mutating func removeAdded() {
+        entries = entries[...index] + upNext.filter { $0.origin != .next }
+    }
+
+    /// The tracks to come that the user added.
+    var added: [Track] { upNext.filter { $0.origin == .next }.map(\.track) }
+
+    /// Where the tracks end that the user added to come next.
+    private var endOfAdded: Int { index + 1 + upNext.prefix { $0.origin == .next }.count }
+
+    private func added(_ tracks: [Track]) -> [Entry] {
         let id = (entries.map(\.id).max() ?? -1) + 1
-        let order = current.order + 1
-        for index in entries.indices where entries[index].order >= order { entries[index].order += tracks.count }
-        entries.insert(contentsOf: tracks.enumerated().map {
-            Entry(id: id + $0.offset, origin: .next, order: order + $0.offset, track: $0.element)
-        }, at: index + 1)
+        return tracks.enumerated().map { Entry(id: id + $0.offset, origin: .next, order: 0, track: $0.element) }
+    }
+
+    /// The entries stay behind the one before them once shuffling is undone.
+    private mutating func insert(_ new: [Entry], at position: Int) {
+        let order = entries[position - 1].order + 1
+        for index in entries.indices where entries[index].order >= order { entries[index].order += new.count }
+        var new = new
+        for index in new.indices { new[index].order = order + index }
+        entries.insert(contentsOf: new, at: position)
     }
 
     /// Adds the next part of the list that the tracks were chosen from. While shuffled, its tracks are mixed in among
@@ -113,7 +155,7 @@ public struct PlayQueue: Sendable {
         var id = (entries.map(\.id).max() ?? -1) + 1
         var order = (entries.map(\.order).max() ?? -1) + 1
         // Not between tracks that the user wants to hear next.
-        let start = index + 1 + upNext.prefix { $0.origin == .next }.count
+        let start = endOfAdded
         for track in tracks {
             let entry = Entry(id: id, origin: .source, order: order, track: track)
             entries.insert(entry, at: isShuffled ? .random(in: start...entries.count) : entries.count)

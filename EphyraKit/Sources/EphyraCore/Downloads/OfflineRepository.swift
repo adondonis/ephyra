@@ -104,9 +104,10 @@ public struct OfflineRepository: MusicRepository, PlaybackSource {
     public func albums(inGenre id: ItemID, offset: Int, limit: Int) async throws -> Page<Album> {
         try await server.albums(inGenre: id, offset: offset, limit: limit)
     }
-    public func playlists(offset: Int, limit: Int) async throws -> Page<Playlist> {
-        try await server.playlists(offset: offset, limit: limit)
+    public func playlists(sortedBy order: PlaylistOrder, offset: Int, limit: Int) async throws -> Page<Playlist> {
+        try await server.playlists(sortedBy: order, offset: offset, limit: limit)
     }
+    public func createPlaylist(named name: String) async throws { try await server.createPlaylist(named: name) }
     public func add(_ item: ItemID, toPlaylist id: ItemID) async throws { try await server.add(item, toPlaylist: id) }
     public func setFavorite(_ isFavorite: Bool, for id: ItemID) async throws {
         try await server.setFavorite(isFavorite, for: id)
