@@ -201,6 +201,9 @@ private struct PlayerCard: ViewModifier {
 
 /// The large artwork, which starts out as the small one in the mini player.
 private struct CoverEffect: ViewModifier {
+    /// How large it is in the full player, compared to its place there.
+    let scale: CGFloat
+
     @Environment(PlayerTransition.self) private var transition
 
     func body(content: Content) -> some View {
@@ -212,8 +215,11 @@ private struct CoverEffect: ViewModifier {
         )
         let isMoving = !transition.reduceMotion && cover.width > 0 && mini.width > 0
         let rest = isMoving ? 1 - transition.progress : 0
+        // The mini player's artwork always has its full size.
+        let size = transition.reduceMotion ? scale : mix(1, scale, transition.progress)
         content
-            .scaleEffect(1 + rest * (isMoving ? mini.width / cover.width - 1 : 0))
+            .scaleEffect(size * (1 + rest * (isMoving ? mini.width / cover.width - 1 : 0)))
+            .animation(transition.reduceMotion ? nil : Motion.swipe, value: scale)
             .offset(x: rest * (mini.midX - cover.midX), y: rest * (mini.midY - cover.midY))
             // Outside of the effects, so this is where the artwork ends up.
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(PlayerSpace.full)) } action: {
@@ -250,7 +256,7 @@ extension View {
     /// Dragging this view moves between the mini and the full player.
     func dragsPlayer() -> some View { modifier(PlayerDrag()) }
     func playerCard() -> some View { modifier(PlayerCard()) }
-    func playerCover() -> some View { modifier(CoverEffect()) }
+    func playerCover(scale: CGFloat = 1) -> some View { modifier(CoverEffect(scale: scale)) }
     /// For everything on the full player that the mini player does not have.
     func fadesInWithPlayer() -> some View { modifier(PlayerFade()) }
     func miniPlayerEffect() -> some View { modifier(MiniPlayerEffect()) }

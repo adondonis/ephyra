@@ -43,6 +43,8 @@ struct NowPlayingView: View {
                         ZStack {
                             if page == .cover {
                                 cover
+                                    .scaleEffect(coverScale)
+                                    .animation(reduceMotion ? nil : Motion.swipe, value: coverScale)
                                     .fadesInWithPlayer()
                                     .transition(rise)
                             }
@@ -129,11 +131,10 @@ struct NowPlayingView: View {
         VStack(spacing: 0) {
             closeHandle
             ZStack {
-                VStack(spacing: 28) {
+                // Leaves enough height for a cover as wide as the controls on an 11-inch iPad.
+                VStack(spacing: 24) {
                     cover
-                        .playerCover()
-                        // Narrower than the controls.
-                        .padding(.horizontal, 48)
+                        .playerCover(scale: coverScale)
                         .frame(maxHeight: .infinity)
                     VStack(spacing: 16) {
                         titleRow(isLarge: true)
@@ -195,10 +196,16 @@ struct NowPlayingView: View {
         .accessibilityLabel("Close")
     }
 
+    /// The large artwork is smaller while the music is paused.
+    private var coverScale: CGFloat { player.isPlaying ? 1 : 0.75 }
+
     private var cover: some View {
         let isLarge = isWide || page == .cover
         return ArtworkView(artwork: player.current?.artwork, pixels: 1000, cornerRadius: isLarge ? 12 : 8)
             .shadow(color: .black.opacity(0.35), radius: isLarge ? 20 : 0, y: isLarge ? 10 : 0)
+            .contentShape(.rect)
+            // Closes the lyrics or queue. The buttons for those do the same for VoiceOver, which skips the artwork.
+            .gesture(TapGesture().onEnded { show(.cover) }, isEnabled: page != .cover)
             .dragsPlayer()
     }
 
@@ -209,7 +216,7 @@ struct NowPlayingView: View {
         let layout = isLarge ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
             cover
-                .playerCover()
+                .playerCover(scale: isLarge ? coverScale : 1)
                 .frame(maxWidth: isLarge ? .infinity : 72, maxHeight: isLarge ? .infinity : 72)
                 // In front of the title while it moves.
                 .zIndex(1)
