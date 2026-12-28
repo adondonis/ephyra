@@ -1,7 +1,7 @@
 #if os(iOS)
 import Network
 
-/// Knows whether the device is on a cellular network.
+/// Knows how the device is connected.
 @MainActor
 public final class NetworkMonitor {
     private let monitor = NWPathMonitor()
@@ -11,6 +11,8 @@ public final class NetworkMonitor {
     }
 
     deinit { monitor.cancel() }
+
+    public var isOffline: Bool { monitor.currentPath.status == .unsatisfied }
 
     public var isCellular: Bool {
         let path = monitor.currentPath

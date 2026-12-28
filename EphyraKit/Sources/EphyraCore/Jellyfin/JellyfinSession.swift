@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// One signed-in account's view of its server.
 public struct JellyfinSession: Sendable {
@@ -444,19 +447,35 @@ extension JellyfinSession: MusicRepository {
 
 extension JellyfinSession: PlaybackSource {
     public func streamURL(for track: ItemID, quality: StreamingQuality) -> URL {
-        http.url("Audio/\(track.itemID)/universal", query: [
+        var query = audioQuery(quality)
+        query["deviceId"] = http.identity.deviceID
+        query["transcodingProtocol"] = "hls"
+        query["transcodingContainer"] = "ts"
+        // The system player cannot send an authorization header.
+        query["ApiKey"] = http.token ?? ""
+        return http.url("Audio/\(track.itemID)/universal", query: query)
+    }
+
+    public func downloadRequest(for track: ItemID, quality: StreamingQuality) -> URLRequest {
+        var query = audioQuery(quality)
+        // Another device, so that the server does not mistake this for the song that is playing.
+        query["deviceId"] = "\(http.identity.deviceID)-downloads"
+        query["transcodingProtocol"] = "http"
+        query["transcodingContainer"] = "m4a"
+        var request = URLRequest(url: http.url("Audio/\(track.itemID)/universal", query: query))
+        request.setValue(http.identity.authorizationHeader(token: http.token), forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    private func audioQuery(_ quality: StreamingQuality) -> [String: String] {
+        [
             "userId": account.id.userID,
-            "deviceId": http.identity.deviceID,
             // What iOS plays as is. The server converts everything else, such as Opus and Ogg Vorbis.
             "container": "mp3,aac,m4a|aac,m4a|alac,m4b|aac,flac,wav,aiff",
             "maxStreamingBitrate": String(quality.highestUnconverted ?? 999_999_999),
-            "transcodingProtocol": "hls",
-            "transcodingContainer": "ts",
             "audioCodec": "aac",
             "audioBitRate": String(quality.limit ?? 256_000),
-            // The system player cannot send an authorization header.
-            "ApiKey": http.token ?? "",
-        ])
+        ]
     }
 
     public func similarTracks(to track: ItemID, limit: Int) async throws -> [Track] {

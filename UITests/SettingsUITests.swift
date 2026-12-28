@@ -13,7 +13,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
         attachScreenshot(named: "settings")
 
-        for page in ["Music Libraries", "Audio Quality", "Playback", "Lyrics", "Storage & Privacy", "About"] {
+        for page in ["Music Libraries", "Audio Quality", "Downloads", "Playback", "Lyrics", "Storage & Privacy", "About"] {
             app.buttons[page].firstMatch.tap()
             XCTAssertTrue(app.navigationBars[page].waitForExistence(timeout: 10))
             attachScreenshot(named: "settings-\(page)")

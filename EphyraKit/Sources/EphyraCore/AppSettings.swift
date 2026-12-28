@@ -18,6 +18,17 @@ public final class AppSettings {
     public var cellularQuality: StreamingQuality { didSet { save(cellularQuality.rawValue, "cellularQuality") } }
     public var allowsCellular: Bool { didSet { save(allowsCellular, "allowsCellular") } }
 
+    // MARK: Downloads
+
+    public var downloadQuality: StreamingQuality { didSet { save(downloadQuality.rawValue, "downloadQuality") } }
+    public var downloadsOverCellular: Bool { didSet { save(downloadsOverCellular, "downloadsOverCellular") } }
+    /// Whether to play the downloaded file of a song even if it could be streamed.
+    public var prefersDownloads: Bool { didSet { save(prefersDownloads, "prefersDownloads") } }
+    /// Whether downloaded playlists follow the ones on the server.
+    public var updatesDownloadedPlaylists: Bool {
+        didSet { save(updatesDownloadedPlaylists, "updatesDownloadedPlaylists") }
+    }
+
     // MARK: Playback
 
     /// Whether autoplay is on when the app starts.
@@ -60,6 +71,10 @@ public final class AppSettings {
         wifiQuality = StreamingQuality(rawValue: value("wifiQuality", or: 0)) ?? .original
         cellularQuality = StreamingQuality(rawValue: value("cellularQuality", or: 0)) ?? .original
         allowsCellular = value("allowsCellular", or: true)
+        downloadQuality = StreamingQuality(rawValue: value("downloadQuality", or: 0)) ?? .original
+        downloadsOverCellular = value("downloadsOverCellular", or: false)
+        prefersDownloads = value("prefersDownloads", or: false)
+        updatesDownloadedPlaylists = value("updatesDownloadedPlaylists", or: true)
         autoplay = value("autoplay", or: false)
         levelsVolume = value("levelsVolume", or: false)
         usesOnlineLyrics = value("usesOnlineLyrics", or: true)

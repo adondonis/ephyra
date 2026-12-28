@@ -12,7 +12,7 @@ struct RootView: View {
                 repository: DemoRepository(), settings: settings,
                 cacheDirectory: .temporaryDirectory.appending(path: "Demo"),
                 dataDirectory: .temporaryDirectory.appending(path: "DemoData"),
-                findsLyricsOnline: false
+                findsLyricsOnline: false, downloader: DemoDownloader()
             ) {}
         } else {
             animatedContent

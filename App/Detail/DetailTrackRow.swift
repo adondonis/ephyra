@@ -33,6 +33,7 @@ struct DetailTrackRow<Leading: View>: View {
             }
             Menu("More", systemImage: "ellipsis") {
                 TrackMenu(track: track, isFavorite: isFavorite) { favorites.set(!isFavorite, for: track.id) }
+                RemoveDownloadButton(item: .track(track))
             }
             .menuOrder(.fixed)
             .labelStyle(.iconOnly)
@@ -85,7 +86,7 @@ struct TrackMenu: View {
     var body: some View {
         Group {
             MenuControls(
-                title: track.title, artist: track.artist, isFavorite: isFavorite, toggleFavorite: toggleFavorite
+                item: .track(track), artist: track.artist, isFavorite: isFavorite, toggleFavorite: toggleFavorite
             )
             Section {
                 PinButton(item: .track(track))
@@ -104,22 +105,20 @@ struct TrackMenu: View {
 
 /// The buttons side by side at the top of the menu of a song or album.
 struct MenuControls: View {
-    let title: String
+    let item: SearchItem
     let artist: String?
     let isFavorite: Bool
     let toggleFavorite: () -> Void
 
     var body: some View {
         ControlGroup {
-            // Holds its place until the app can download music.
-            Button("Download", systemImage: "arrow.down.circle") {}
-                .disabled(true)
+            DownloadMenuButton(item: item)
             Button(
                 isFavorite ? "Unfavorite" : "Favorite", systemImage: isFavorite ? "star.fill" : "star",
                 action: toggleFavorite
             )
             // Only words, because a link to the user's server would be of no use to anyone else.
-            ShareLink(item: [title, artist].compactMap(\.self).joined(separator: " – ")) {
+            ShareLink(item: [item.title, artist].compactMap(\.self).joined(separator: " – ")) {
                 Label("Share", systemImage: "square.and.arrow.up")
             }
         }

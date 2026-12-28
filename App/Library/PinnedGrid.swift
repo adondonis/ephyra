@@ -21,7 +21,11 @@ struct PinnedGrid: View {
                     }
                 }
                 .buttonStyle(PressableStyle())
-                .contextMenu { PinButton(item: item) }
+                .contextMenu {
+                    DownloadMenuButton(item: item)
+                    PinButton(item: item)
+                    RemoveDownloadButton(item: item)
+                }
                 .accessibilityHint(item.page == nil ? "Plays the song" : "")
             }
         }

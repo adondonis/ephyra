@@ -140,6 +140,10 @@ struct DemoRepository: MusicRepository, PlaybackSource {
 
     func report(_ report: PlaybackReport) async throws {}
 
+    func downloadRequest(for track: ItemID, quality: StreamingQuality) -> URLRequest {
+        URLRequest(url: streamURL(for: track, quality: quality))
+    }
+
     /// Five minutes of silence.
     func streamURL(for track: ItemID, quality: StreamingQuality) -> URL {
         let url = URL.temporaryDirectory.appending(path: "silence.wav")
@@ -165,6 +169,26 @@ struct DemoRepository: MusicRepository, PlaybackSource {
         file.append(Data(count: Int(byteCount)))
         try? file.write(to: url)
         return url
+    }
+}
+
+/// Every file is there after a moment.
+final class DemoDownloader: FileDownloader {
+    private var handler: ((DownloadEvent, String) -> Void)?
+
+    func listen(in folder: String, handler: ((DownloadEvent, String) -> Void)?) { self.handler = handler }
+    func running(in folder: String) async -> Set<String> { [] }
+    func cancel(_ ids: Set<String>, in folder: String) {}
+
+    func start(_ request: URLRequest, id: String, in folder: String) {
+        guard let source = request.url else { return }
+        let name = "\(id).wav"
+        let file = URL.temporaryDirectory.appending(path: "\(folder)/Downloads/\(name)")
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            try? FileManager.default.linkItem(at: source, to: file)
+            handler?(.finished(file: name), id)
+        }
     }
 }
 #endif

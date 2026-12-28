@@ -305,6 +305,7 @@ struct NowPlayingView: View {
         }
         // The buttons around the menu show only their icons.
         .labelStyle(.titleAndIcon)
+        RemoveDownloadButton(item: .track(track))
     }
 
     /// Whether `pageButtons` has any.

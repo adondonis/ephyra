@@ -62,7 +62,7 @@ public enum LyricsSource: Int, CaseIterable, Sendable {
     }
 }
 
-public struct LyricLine: Hashable, Sendable {
+public struct LyricLine: Hashable, Codable, Sendable {
     /// Empty during a longer silence between two lines, or before the first.
     public var text: String
     /// Seconds into the track. Nil if the lyrics have no times.
@@ -106,7 +106,7 @@ extension LyricLine {
 }
 
 /// A word or syllable, with the space after it if there is one.
-public struct LyricWord: Hashable, Sendable {
+public struct LyricWord: Hashable, Codable, Sendable {
     public var text: String
     public var start: Double
     public var end: Double

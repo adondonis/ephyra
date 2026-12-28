@@ -18,6 +18,7 @@ struct SettingsView: View {
                         }
                     }
                     page("Audio Quality", systemImage: "waveform") { AudioQualityView() }
+                    page("Downloads", systemImage: "arrow.down.circle") { DownloadSettingsView() }
                     page("Playback", systemImage: "play.circle") { PlaybackSettingsView() }
                     page("Lyrics", systemImage: "quote.bubble") { LyricsSettingsView() }
                 }
@@ -116,8 +117,8 @@ private struct AudioQualityView: View {
         @Bindable var settings = settings
         List {
             Section {
-                picker("Wi-Fi", selection: $settings.wifiQuality)
-                picker("Cellular", selection: $settings.cellularQuality)
+                QualityPicker(title: "Wi-Fi", selection: $settings.wifiQuality)
+                QualityPicker(title: "Cellular", selection: $settings.cellularQuality)
                     .disabled(!settings.allowsCellular)
             } footer: {
                 Text("Original plays files as they are. Otherwise, your server converts files that are above the limit. A change applies from the next song.")
@@ -128,10 +129,61 @@ private struct AudioQualityView: View {
         }
     }
 
-    private func picker(_ title: LocalizedStringKey, selection: Binding<StreamingQuality>) -> some View {
-        Picker(title, selection: selection) {
+}
+
+private struct QualityPicker: View {
+    let title: LocalizedStringKey
+    @Binding var selection: StreamingQuality
+
+    var body: some View {
+        Picker(title, selection: $selection) {
             ForEach(StreamingQuality.allCases, id: \.self) { quality in
                 if quality == .original { Text("Original") } else { Text("\(quality.rawValue) kbps") }
+            }
+        }
+    }
+}
+
+private struct DownloadSettingsView: View {
+    @Environment(AppSettings.self) private var settings
+    /// Missing while signed out.
+    @Environment(Downloads.self) private var downloads: Downloads?
+    @State private var isDeleting = false
+
+    var body: some View {
+        @Bindable var settings = settings
+        List {
+            Section {
+                QualityPicker(title: "Download Quality", selection: $settings.downloadQuality)
+            } footer: {
+                Text("Songs that are already on this device keep their quality.")
+            }
+            Section {
+                Toggle("Download Over Cellular", isOn: $settings.downloadsOverCellular)
+            }
+            Section {
+                Toggle("Always Play Downloads", isOn: $settings.prefersDownloads)
+            } footer: {
+                Text("Plays the downloaded file of a song whenever there is one. Otherwise, downloads only play when streaming is not possible.")
+            }
+            Section {
+                Toggle("Keep Playlists Up to Date", isOn: $settings.updatesDownloadedPlaylists)
+            } footer: {
+                Text("Downloads songs that are added to a downloaded playlist, and removes those that are taken out. This also works for Favorite Songs.")
+            }
+            if let downloads {
+                Section {
+                    LabeledContent("Storage Used", value: Int64(downloads.audioBytes), format: .byteCount(style: .file))
+                    Button("Delete All Downloads", role: .destructive) { isDeleting = true }
+                        .disabled(downloads.items.isEmpty)
+                        .confirmationDialog(
+                            "Delete all downloads?", isPresented: $isDeleting, titleVisibility: .visible
+                        ) {
+                            Button("Delete All Downloads", role: .destructive) { downloads.removeAll() }
+                        }
+                } footer: {
+                    Text("Only the downloads of this account. Nothing is deleted from your server.")
+                }
             }
         }
     }

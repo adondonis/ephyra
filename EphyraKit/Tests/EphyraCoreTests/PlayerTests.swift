@@ -2,6 +2,9 @@
 import Foundation
 import Synchronization
 import Testing
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 @MainActor
 final class FakeEngine: AudioEngine {
@@ -34,6 +37,9 @@ private final class FakeSource: PlaybackSource {
         qualities.withLock { $0.append(quality) }
         return URL(string: "https://example.com/\(track.itemID)")!
     }
+    func downloadRequest(for track: ItemID, quality: StreamingQuality) -> URLRequest {
+        URLRequest(url: streamURL(for: track, quality: quality))
+    }
     func similarTracks(to track: ItemID, limit: Int) async throws -> [Track] {
         (hasSimilar.withLock { $0 } ? [track.itemID, "x", "y"] : [track.itemID]).flatMap { tracks($0) }
     }
@@ -46,7 +52,22 @@ private final class FakeSource: PlaybackSource {
 private struct Broken: Error {}
 
 @MainActor
-private final class FakeNetwork { var isCellular = false }
+private final class FakeDevice {
+    var isCellular = false
+    var isOffline = false
+    var files: Set<String> = []
+
+    var conditions: PlaybackConditions {
+        var conditions = PlaybackConditions()
+        conditions.isCellular = { self.isCellular }
+        conditions.isOffline = { self.isOffline }
+        conditions.localAudio = { id in
+            self.files.contains(id.itemID)
+                ? LocalAudio(url: URL(filePath: "/file-\(id.itemID)"), bitrate: 96_000) : nil
+        }
+        return conditions
+    }
+}
 
 private func tracks(_ names: String...) -> [Track] {
     names.map {
@@ -264,11 +285,14 @@ struct PlayerTests {
     private let engine = FakeEngine()
     private let source = FakeSource()
     private let settings = AppSettings()
-    private let network = FakeNetwork()
+    private let device = FakeDevice()
     private let player: Player
 
     init() {
-        player = Player(engine: engine, source: source, settings: settings, isCellular: { [network] in network.isCellular })
+        player = Player(
+            engine: engine, source: source, settings: settings, conditions: device.conditions,
+            streamPatience: .milliseconds(50)
+        )
     }
 
     /// Lets the engine play on, reporting the time twice a second.
@@ -656,7 +680,7 @@ struct PlayerTests {
         settings.wifiQuality = .kbps320
         settings.cellularQuality = .kbps128
         player.play(tracks("a", "b"))
-        network.isCellular = true
+        device.isCellular = true
         player.next()
         #expect(source.qualities.withLock { $0 } == [.kbps320, .kbps128])
 
@@ -671,17 +695,77 @@ struct PlayerTests {
 
     @Test func cellularCanBeOff() {
         settings.allowsCellular = false
-        network.isCellular = true
+        device.isCellular = true
         player.play(tracks("a"))
         #expect(player.failure as? PlaybackError == .cellularIsOff)
         #expect(engine.loaded.isEmpty && !player.isPlaying)
-        network.isCellular = false
+        device.isCellular = false
         player.resume()
         #expect(player.failure == nil && player.isPlaying)
 
-        network.isCellular = true
+        device.isCellular = true
         engine.onEvent?(.failed(Broken()))
         #expect(player.failure as? PlaybackError == .cellularIsOff)
+    }
+
+    @Test func filesPlayInsteadOfStreamsWhenNeeded() {
+        device.files = ["a"]
+        player.play(tracks("a"))
+        #expect(engine.loaded == ["a"]) // Streaming comes first.
+        settings.prefersDownloads = true
+        player.play(tracks("a"))
+        #expect(engine.loaded.last == "file-a")
+        #expect(player.bitrate(of: TrackDetails(bitrate: 900_000, hasLyrics: false, isFavorite: false)) == 96_000)
+
+        settings.prefersDownloads = false
+        device.isOffline = true
+        player.play(tracks("a"))
+        #expect(engine.loaded.last == "file-a")
+        device.isOffline = false
+        device.isCellular = true
+        settings.allowsCellular = false
+        player.play(tracks("a"))
+        #expect(engine.loaded.last == "file-a" && player.failure == nil)
+    }
+
+    @Test func aFileTakesOverFromABrokenStream() async {
+        device.files = ["a"]
+        player.play(tracks("a", "b"))
+        listen(to: 42)
+        engine.isPlaying = false // The engine stops before it says why.
+        engine.onEvent?(.playingChanged)
+        engine.onEvent?(.failed(Broken()))
+        #expect(engine.loaded == ["a", "file-a"])
+        #expect(engine.startPosition == 42)
+        #expect(player.isPlaying && player.failure == nil)
+        #expect(await reports().filter { $0.hasPrefix("started") }.count == 1)
+        engine.onEvent?(.failed(Broken())) // Nothing is left to fall back to.
+        #expect(player.failure is Broken)
+        player.next()
+        engine.onEvent?(.failed(Broken()))
+        #expect(player.failure is Broken)
+    }
+
+    @Test func aFileTakesOverFromAStreamThatStandsStill() async throws {
+        device.files = ["a"]
+        player.play(tracks("a"))
+        for _ in 0..<100 where engine.loaded.count == 1 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(engine.loaded == ["a", "file-a"])
+
+        player.play(tracks("a"))
+        player.pause()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(engine.loaded == ["a", "file-a", "a"]) // It is not supposed to move.
+    }
+
+    @Test func offlineSkipsWhatIsNotDownloaded() {
+        device.files = ["a", "c"]
+        device.isOffline = true
+        player.play(tracks("a", "b", "c", "d"))
+        engine.onEvent?(.finished)
+        #expect(engine.loaded == ["file-a", "file-c"])
+        engine.onEvent?(.finished)
+        #expect(engine.loaded.last == "d") // Nothing left, so this shows why it stops.
     }
 
     @Test func volumeLevelingOnlyTurnsDown() {

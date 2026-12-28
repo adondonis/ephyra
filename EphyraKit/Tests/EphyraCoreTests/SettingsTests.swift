@@ -17,6 +17,10 @@ struct AppSettingsTests {
             settings.wifiQuality = .kbps320
             settings.cellularQuality = .kbps128
             settings.allowsCellular = false
+            settings.downloadQuality = .kbps256
+            settings.downloadsOverCellular = true
+            settings.prefersDownloads = true
+            settings.updatesDownloadedPlaylists = false
             settings.autoplay = true
             settings.levelsVolume = true
             settings.disabledLyricsServices = [.netEase]
@@ -31,6 +35,8 @@ struct AppSettingsTests {
             #expect(saved.wifiQuality == .kbps320)
             #expect(saved.cellularQuality == .kbps128)
             #expect(!saved.allowsCellular)
+            #expect(saved.downloadQuality == .kbps256)
+            #expect(saved.downloadsOverCellular && saved.prefersDownloads && !saved.updatesDownloadedPlaylists)
             #expect(saved.autoplay)
             #expect(saved.levelsVolume)
             #expect(saved.lyricsServices == [.betterLyrics, .lrcRed, .lrclib])

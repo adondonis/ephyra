@@ -62,6 +62,8 @@ struct AccountsSection: View {
                 Button("Sign Out", role: .destructive) {
                     Task { await accounts.signOut(account.id) }
                 }
+            } message: {
+                Text("This deletes the downloads of this account from this device.")
             }
         }
     }

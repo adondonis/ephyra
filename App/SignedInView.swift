@@ -11,7 +11,10 @@ struct SignedInView: View {
         let id: ItemID
     }
 
-    private let repository: any Repository
+    /// The server, or the downloads while it does not answer.
+    @State private var repository: any Repository
+    @State private var downloads: Downloads
+    @State private var network: NetworkMonitor
     private let settings: AppSettings
     private let cacheDirectory: URL
     private let onUnauthorized: () -> Void
@@ -33,25 +36,40 @@ struct SignedInView: View {
     @Environment(AccountManager.self) private var accounts
     @Environment(\.scenePhase) private var scenePhase
 
-    /// - Parameter findsLyricsOnline: Whether to look for lyrics beyond the server.
+    /// - Parameters:
+    ///   - findsLyricsOnline: Whether to look for lyrics beyond the server.
+    ///   - downloader: Nil for the one of the system.
     init(
-        repository: any Repository, settings: AppSettings, cacheDirectory: URL, dataDirectory: URL,
-        findsLyricsOnline: Bool = true, onUnauthorized: @escaping () -> Void
+        repository server: any Repository, settings: AppSettings, cacheDirectory: URL, dataDirectory: URL,
+        findsLyricsOnline: Bool = true, downloader: (any FileDownloader)? = nil,
+        onUnauthorized: @escaping () -> Void
     ) {
-        self.repository = repository
+        let downloads = Downloads(
+            source: server, folder: dataDirectory, downloader: downloader ?? BackgroundDownloader.shared,
+            settings: settings
+        )
+        _downloads = State(initialValue: downloads)
+        let repository = OfflineRepository(server: server, downloads: downloads)
+        _repository = State(initialValue: repository)
         self.settings = settings
         self.cacheDirectory = cacheDirectory
         self.onUnauthorized = onUnauthorized
         let artwork = ArtworkSource(
-            repository: repository, loader: ArtworkLoader(directory: cacheDirectory.appending(path: "Artwork"))
+            repository: repository, loader: ArtworkLoader(directory: cacheDirectory.appending(path: "Artwork")),
+            downloads: downloads
         )
         _artwork = State(initialValue: artwork)
         _lyrics = State(initialValue: SongLyrics(
             finder: LyricsFinder(repository: repository, isOnline: findsLyricsOnline, settings: settings)
         ))
         let network = NetworkMonitor()
+        _network = State(initialValue: network)
+        var conditions = PlaybackConditions()
+        conditions.isCellular = { network.isCellular }
+        conditions.isOffline = { network.isOffline }
+        conditions.localAudio = { downloads.audio(for: $0) }
         let player = Player(
-            engine: AVPlayerEngine(), source: repository, settings: settings, isCellular: { network.isCellular }
+            engine: AVPlayerEngine(), source: repository, settings: settings, conditions: conditions
         )
         _player = State(initialValue: player)
         let favorites = Favorites(repository: repository, player: player)
@@ -76,8 +94,6 @@ struct SignedInView: View {
 
     /// Opens a page in the current tab.
     private func open(_ page: any Hashable) {
-        // Downloads has no pages for music on the server.
-        if tab == .downloads { tab = .library }
         paths[tab, default: NavigationPath()].append(page)
     }
 
@@ -96,7 +112,9 @@ struct SignedInView: View {
                     .id(libraries.revision)
             }
             Tab("Downloads", systemImage: "arrow.down.circle.fill", value: AppTab.downloads) {
-                DownloadsView()
+                DownloadsView(
+                    repository: repository, isCellular: { network.isCellular }, path: path(for: .downloads)
+                )
             }
             // The role keeps it on screen while the bar is minimized.
             Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
@@ -129,6 +147,8 @@ struct SignedInView: View {
             tabBar.reduceMotion = reduceMotion
         }
         .onChange(of: player.current != nil, initial: true) { tabBar.hasPlayer = $1 }
+        .onChange(of: settings.downloadsOverCellular) { downloads.applySettings() }
+        .onChange(of: settings.downloadQuality) { downloads.applySettings() }
         .onChange(of: settings.autoplay) { player.setAutoplay($1) }
         .onChange(of: settings.levelsVolume) { player.applySettings() }
         .onChange(of: settings.reportsPlays) { player.applySettings() }
@@ -140,6 +160,7 @@ struct SignedInView: View {
         .environment(favorites)
         .environment(pins)
         .environment(libraries)
+        .environment(downloads)
         .environment(recentSearches)
         .environment(\.openPage, open)
         .environment(\.addToPlaylist) { playlistRequest = PlaylistRequest(id: $0) }
@@ -147,13 +168,16 @@ struct SignedInView: View {
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             async let refreshedImage: Void = accounts.refreshProfileImage()
+            async let startedDownloads: Void = downloads.start()
             await libraries.refresh()
+            await startedDownloads
             await refreshedImage
         }
         .onAppear { controls.connect(to: player) }
         // Switching accounts or signing out removes this view.
         .onDisappear {
             player.stop()
+            downloads.stop()
             controls.disconnect()
         }
     }

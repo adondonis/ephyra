@@ -7,11 +7,13 @@ import SwiftUI
 final class ArtworkSource {
     private let repository: any MusicRepository
     private let loader: ArtworkLoader
+    private let downloads: Downloads
     @ObservationIgnored private var backgrounds: [Artwork: Color] = [:]
 
-    init(repository: any MusicRepository, loader: ArtworkLoader) {
+    init(repository: any MusicRepository, loader: ArtworkLoader, downloads: Downloads) {
         self.repository = repository
         self.loader = loader
+        self.downloads = downloads
     }
 
     func cachedImage(for artwork: Artwork, pixels: Int) -> UIImage? {
@@ -19,7 +21,10 @@ final class ArtworkSource {
     }
 
     func image(for artwork: Artwork, pixels: Int) async -> UIImage? {
-        await loader.image(at: repository.artworkURL(for: artwork, pixels: pixels))
+        await loader.image(
+            at: repository.artworkURL(for: artwork, pixels: pixels),
+            or: downloads.artworkFile(for: artwork).map { ($0, pixels) }
+        )
     }
 
     func cachedImage(at url: URL) -> UIImage? { loader.cachedImage(at: url) }

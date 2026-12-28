@@ -498,6 +498,20 @@ struct JellyfinServerTests {
         #expect(whole.mimeType == "audio/flac")
         let (limited, _) = try await URLSession.shared.data(from: session.streamURL(for: zulu, quality: .kbps128))
         #expect(String(decoding: limited, as: UTF8.self).contains("BANDWIDTH=128000"))
+
+        let token = try #require(session.http.token)
+        // Downloads are always one whole file, and have no token in their address.
+        for (track, quality, type, start) in [
+            (zulu, StreamingQuality.original, "flac", "fLaC"), (zulu, .kbps128, "m4a", "ftyp"),
+            (oscar, .original, "m4a", "ftyp"),
+        ] {
+            let request = session.downloadRequest(for: track, quality: quality)
+            #expect(request.url?.absoluteString.contains(token) == false)
+            let (file, response) = try await URLSession.shared.data(for: request)
+            #expect((response as? HTTPURLResponse)?.statusCode == 200)
+            #expect(AudioFileType.fileExtension(mimeType: response.mimeType) == type)
+            #expect(String(decoding: file.prefix(12), as: UTF8.self).contains(start))
+        }
     }
 
     /// What the server's dashboard shows for this account.

@@ -11,6 +11,8 @@ struct DetailList<Rows: View, More: View>: View {
     let detail: String?
     var overview: String?
     let artwork: Artwork?
+    /// What the page is about.
+    let item: SearchItem
     /// If the page shows a playlist.
     var playlist: Playlist?
     let tracks: Pager<Track>
@@ -113,11 +115,7 @@ struct DetailList<Rows: View, More: View>: View {
                     .background(Color.primary, in: .capsule)
             }
             .disabled(tracks.items.isEmpty)
-            // Holds its place until the app can download music.
-            Button {} label: {
-                CircleLabel("Download", systemImage: "arrow.down")
-            }
-            .disabled(true)
+            DownloadButton(item: item)
         }
         .buttonStyle(PressableStyle())
     }

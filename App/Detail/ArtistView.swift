@@ -174,9 +174,7 @@ struct ArtistView: View {
                 .contentShape(.rect)
                 .accessibilityElement(children: .combine)
             }
-            // Holds its place until the app can download music.
-            Button {} label: { CircleLabel("Download", systemImage: "arrow.down", size: 32) }
-                .disabled(true)
+            DownloadButton(item: .album(album), size: 32)
         }
         .buttonStyle(PressableStyle())
         .padding(12)

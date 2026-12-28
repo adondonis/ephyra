@@ -39,7 +39,7 @@ struct AlbumView: View {
         let discs = Disc.grouping(tracks.items)
         DetailList(
             title: album.title, subtitle: album.artist, openSubtitle: openArtist, detail: detail, overview: album.overview,
-            artwork: album.artwork, tracks: tracks
+            artwork: album.artwork, item: .album(album), tracks: tracks
         ) {
             ForEach(discs) { disc in
                 if discs.count > 1 {
@@ -80,7 +80,7 @@ struct AlbumView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("More", systemImage: "ellipsis") {
                     let isFavorite = favorites.contains(album)
-                    MenuControls(title: album.title, artist: album.artist, isFavorite: isFavorite) {
+                    MenuControls(item: .album(album), artist: album.artist, isFavorite: isFavorite) {
                         favorites.set(!isFavorite, for: album.id)
                     }
                     Section {
@@ -96,6 +96,7 @@ struct AlbumView: View {
                     if let openArtist {
                         Section { Button("Go to Artist", systemImage: "music.microphone", action: openArtist) }
                     }
+                    RemoveDownloadButton(item: .album(album))
                 }
             }
         }

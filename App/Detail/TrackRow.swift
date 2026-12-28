@@ -32,6 +32,7 @@ struct TrackRow<Leading: View>: View {
     let track: Track
     let artist: String?
     var isCurrent = false
+    var isDownloaded = false
     var style = TrackRowStyle.list
     /// A track number or artwork.
     @ViewBuilder let leading: Leading
@@ -51,6 +52,12 @@ struct TrackRow<Leading: View>: View {
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
+            if isDownloaded {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Downloaded")
+            }
             if isCurrent {
                 Image(systemName: "speaker.wave.2.fill")
                     .font(.footnote)
@@ -79,17 +86,25 @@ struct TrackButton<Leading: View>: View {
     @ViewBuilder let leading: Leading
 
     @Environment(Player.self) private var player
+    @Environment(Downloads.self) private var downloads
 
     var body: some View {
         let isCurrent = player.current?.id == track.id
         Button(action: action) {
-            TrackRow(track: track, artist: artist, isCurrent: isCurrent, style: style) { leading }
+            TrackRow(
+                track: track, artist: artist, isCurrent: isCurrent, isDownloaded: downloads.isDownloaded(track.id),
+                style: style
+            ) { leading }
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
-        .contextMenu { PinButton(item: .track(track)) }
+        .contextMenu {
+            DownloadMenuButton(item: .track(track))
+            PinButton(item: .track(track))
+            RemoveDownloadButton(item: .track(track))
+        }
     }
 }
 

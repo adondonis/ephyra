@@ -168,7 +168,7 @@ extension ItemID {
 }
 
 /// What the full player shows beyond the track itself.
-public struct TrackDetails: Hashable, Sendable {
+public struct TrackDetails: Hashable, Codable, Sendable {
     /// Of the audio in the file on the server, in bits per second.
     public var bitrate: Int?
     /// Of the whole file, with any artwork in it.

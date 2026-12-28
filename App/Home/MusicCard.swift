@@ -12,7 +12,11 @@ struct MusicCardLink: View {
     var body: some View {
         link
             .buttonStyle(PressableStyle())
-            .contextMenu { PinButton(item: item.searchItem) }
+            .contextMenu {
+                DownloadMenuButton(item: item.searchItem)
+                PinButton(item: item.searchItem)
+                RemoveDownloadButton(item: item.searchItem)
+            }
     }
 
     @ViewBuilder private var link: some View {

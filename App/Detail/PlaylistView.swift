@@ -15,7 +15,7 @@ struct PlaylistView: View {
     var body: some View {
         DetailList(
             title: playlist.title, subtitle: nil, detail: playlist.trackCount.map(songCount),
-            artwork: playlist.artwork, playlist: playlist, tracks: tracks
+            artwork: playlist.artwork, item: .playlist(playlist), playlist: playlist, tracks: tracks
         ) {
             // By position, because a playlist can hold the same track more than once.
             ForEach(Array(tracks.items.enumerated()), id: \.offset) { index, track in

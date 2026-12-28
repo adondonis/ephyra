@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 public enum PlaybackEvent: Sendable {
     case started
@@ -20,9 +23,10 @@ public struct PlaybackReport: Sendable {
 }
 
 public protocol PlaybackSource: Sendable {
-    /// The only place that decides where audio comes from, so a downloaded file can take over later.
     /// May contain the access token: never log or save it.
     func streamURL(for track: ItemID, quality: StreamingQuality) -> URL
+    /// For the whole song in one file that iOS can play. Contains the access token: never log or save it.
+    func downloadRequest(for track: ItemID, quality: StreamingQuality) -> URLRequest
     /// Music that goes well after a track. May include the track itself.
     func similarTracks(to track: ItemID, limit: Int) async throws -> [Track]
     /// The server builds play counts and history from these.

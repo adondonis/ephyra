@@ -93,9 +93,17 @@ final class FakeRepository: MusicRepository {
         return lyricLines
     }
     func setFavorite(_ isFavorite: Bool, for id: ItemID) async throws {}
-    func tracks(inAlbum id: ItemID) async throws -> [Track] { [] }
+    /// The songs of albums and playlists. Asking for others fails.
+    let lists = Mutex<[String: [Track]]>([:])
+    let isSlow = Mutex(false)
+    func tracks(inAlbum id: ItemID) async throws -> [Track] {
+        if isSlow.withLock({ $0 }) { try await Task.sleep(for: .seconds(60)) }
+        guard let tracks = lists.withLock({ $0[id.itemID] }) else { throw failure }
+        return tracks
+    }
     func tracks(inPlaylist id: ItemID, offset: Int, limit: Int) async throws -> Page<Track> {
-        Page(items: [], nextOffset: nil)
+        let tracks = try await tracks(inAlbum: id), end = min(offset + limit, tracks.count)
+        return Page(items: Array(tracks[min(offset, end)..<end]), nextOffset: end < tracks.count ? end : nil)
     }
     func artworkURL(for artwork: Artwork, pixels: Int) -> URL { URL(string: "https://example.com")! }
 }
