@@ -27,10 +27,11 @@ jobs:
           apt-get install -y --no-install-recommends curl ffmpeg jq xz-utils libicu78 libfontconfig1
       - run: Scripts/test-with-server.sh
 
-  ipa:
-    name: Unsigned IPA
+  # One job for everything that needs a Mac, because GitHub often has few of them free.
+  ios:
+    name: IPA and UI tests (macOS)
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
@@ -59,38 +60,13 @@ jobs:
           name: Ephyra-unsigned-ipa
           path: Ephyra-unsigned.ipa
           if-no-files-found: error
-
-  ui:
-    name: UI tests (${{ matrix.device }})
-    runs-on: macos-26
-    timeout-minutes: 45
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - device: iPhone 17
-            slug: iphone
-          - device: iPad (A16)
-            slug: ipad
-    steps:
-      - uses: actions/checkout@v7
-      - run: brew install xcodegen
-      - run: xcodegen generate
-      - name: Test
-        run: >
-          xcodebuild test
-          -project Ephyra.xcodeproj
-          -scheme Ephyra
-          -destination 'platform=iOS Simulator,OS=26.5,name=${{ matrix.device }}'
-          -derivedDataPath build
-          -resultBundlePath Tests.xcresult
-      - name: Export screenshots
+      - name: UI tests on iPhone
+        run: Scripts/test-ui.sh 'iPhone 17' iphone
+      - name: UI tests on iPad
         if: ${{ !cancelled() }}
-        run: xcrun xcresulttool export attachments --path Tests.xcresult --output-path screenshots
+        run: Scripts/test-ui.sh 'iPad (A16)' ipad
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: screenshots-${{ matrix.slug }}
+          name: screenshots
           path: screenshots
