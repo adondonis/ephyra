@@ -45,7 +45,10 @@ struct AccountsSection: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(account.id == accounts.activeAccount?.id ? .isSelected : [])
 
-            Menu("Options for \(account.username)", systemImage: "ellipsis") {
+            MoreMenu(
+                title: "Options for \(account.username)",
+                reach: EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16)
+            ) {
                 Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                     signingOut = account
                 }

@@ -31,18 +31,19 @@ struct DetailTrackRow<Leading: View>: View {
             ) {
                 leading.frame(minWidth: leadingWidth)
             }
-            Menu("More", systemImage: "ellipsis") {
+            MoreMenu(
+                width: 44, height: style.minHeight ?? sideHeight,
+                // To the edge of the screen, and a little over the end of the title.
+                reach: EdgeInsets(top: 0, leading: 8, bottom: isAlbum ? 12 : 0, trailing: 12)
+            ) {
                 TrackMenu(track: track, isFavorite: isFavorite) { favorites.set(!isFavorite, for: track.id) }
                 Section { QueueButtons(tracks: [track]) }
                     .labelStyle(.titleAndIcon)
                 RemoveDownloadButton(item: .track(track))
             }
-            .menuOrder(.fixed)
             .labelStyle(.iconOnly)
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .frame(width: 44, height: sideHeight)
-            .contentShape(.rect)
         }
         .overlay(alignment: isAlbum ? .topLeading : .leading) {
             if isFavorite {

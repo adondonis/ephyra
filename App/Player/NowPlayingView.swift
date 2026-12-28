@@ -285,11 +285,9 @@ struct NowPlayingView: View {
             .lineLimit(1)
             Spacer(minLength: 0)
             favoriteButton
-            Menu("More", systemImage: "ellipsis") {
+            MoreMenu(width: 44, height: 44, reach: EdgeInsets(top: 8, leading: 6, bottom: 8, trailing: 16)) {
                 if let track = player.current { moreButtons(for: track) }
             }
-            .menuOrder(.fixed)
-            .frame(width: 44, height: 44)
             .background { buttonCircle }
         }
         .font(.body)
@@ -352,15 +350,22 @@ struct NowPlayingView: View {
 
     private var favoriteButton: some View {
         let isFavorite = player.current?.isFavorite == true
-        return Button("Favorite", systemImage: isFavorite ? "star.fill" : "star") {
-            toggleFavorite()
+        // Up to where the touches of the menu next to it begin.
+        let reach = EdgeInsets(top: 8, leading: 6, bottom: 8, trailing: 6)
+        return Button(action: toggleFavorite) {
+            // All of it inside the label, because a button ignores touches next to that.
+            Label("Favorite", systemImage: isFavorite ? "star.fill" : "star")
+                .contentTransition(.symbolEffect(.replace))
+                .animation(Motion.detail, value: isFavorite)
+                .frame(width: 44, height: 44)
+                .padding(reach)
+                .contentShape(.rect)
         }
-        .contentTransition(.symbolEffect(.replace))
-        .animation(Motion.detail, value: isFavorite)
         .buttonStyle(PressableStyle(scale: 0.85))
-        .frame(width: 44, height: 44)
+        .padding(EdgeInsets(
+            top: -reach.top, leading: -reach.leading, bottom: -reach.bottom, trailing: -reach.trailing
+        ))
         .background { buttonCircle }
-        .contentShape(.rect)
         .accessibilityAddTraits(isFavorite ? .isSelected : [])
     }
 
