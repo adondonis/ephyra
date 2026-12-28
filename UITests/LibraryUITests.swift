@@ -27,6 +27,17 @@ final class LibraryUITests: XCTestCase {
         app.buttons["Songs"].tap()
         XCTAssertTrue(app.navigationBars["Songs"].waitForExistence(timeout: 10))
         attachScreenshot(named: "songs")
+        XCTAssertTrue(app.buttons["Shuffle"].waitForExistence(timeout: 10))
+        let letters = app.descendants(matching: .any)["Alphabetical Index"]
+        XCTAssertTrue(letters.exists)
+        XCTAssertTrue(app.staticTexts["S"].exists)
+        app.buttons["Sort"].tap()
+        app.buttons["Most Played"].tap()
+        XCTAssertTrue(letters.waitForNonExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["S"].exists)
+        app.buttons["Sort"].tap()
+        app.buttons["Title"].tap()
+        XCTAssertTrue(letters.waitForExistence(timeout: 10))
         let song = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Song 1'")).firstMatch
         song.press(forDuration: 1)
         app.buttons["Pin Song"].tap()

@@ -62,8 +62,23 @@ final class FakeRepository: MusicRepository {
         return foundItems
     }
     func artists(offset: Int, limit: Int) async throws -> Page<Artist> { Page(items: [], nextOffset: nil) }
-    func albums(offset: Int, limit: Int) async throws -> Page<Album> { Page(items: [], nextOffset: nil) }
-    func tracks(offset: Int, limit: Int) async throws -> Page<Track> { Page(items: [], nextOffset: nil) }
+    func albums(sortedBy order: AlbumOrder, offset: Int, limit: Int) async throws -> Page<Album> {
+        Page(items: [], nextOffset: nil)
+    }
+    func tracks(sortedBy order: SongOrder, offset: Int, limit: Int) async throws -> Page<Track> {
+        Page(items: [], nextOffset: nil)
+    }
+    func artists(matching text: String, offset: Int, limit: Int) async throws -> Page<Artist> {
+        Page(items: [], nextOffset: nil)
+    }
+    func albums(matching text: String, offset: Int, limit: Int) async throws -> Page<Album> {
+        Page(items: [], nextOffset: nil)
+    }
+    func tracks(matching text: String, offset: Int, limit: Int) async throws -> Page<Track> {
+        Page(items: [], nextOffset: nil)
+    }
+    func randomTracks(limit: Int) async throws -> [Track] { [] }
+    func tracks(inAlbums ids: [ItemID]) async throws -> [Track] { [] }
     func artist(_ id: ItemID) async throws -> Artist { throw JellyfinError.unexpectedResponse }
     func tracks(byArtist id: ItemID, offset: Int, limit: Int) async throws -> Page<Track> {
         Page(items: [], nextOffset: nil)

@@ -79,12 +79,23 @@ public struct OfflineRepository: MusicRepository, PlaybackSource {
     public func artists(offset: Int, limit: Int) async throws -> Page<Artist> {
         try await server.artists(offset: offset, limit: limit)
     }
-    public func albums(offset: Int, limit: Int) async throws -> Page<Album> {
-        try await server.albums(offset: offset, limit: limit)
+    public func albums(sortedBy order: AlbumOrder, offset: Int, limit: Int) async throws -> Page<Album> {
+        try await server.albums(sortedBy: order, offset: offset, limit: limit)
     }
-    public func tracks(offset: Int, limit: Int) async throws -> Page<Track> {
-        try await server.tracks(offset: offset, limit: limit)
+    public func tracks(sortedBy order: SongOrder, offset: Int, limit: Int) async throws -> Page<Track> {
+        try await server.tracks(sortedBy: order, offset: offset, limit: limit)
     }
+    public func artists(matching text: String, offset: Int, limit: Int) async throws -> Page<Artist> {
+        try await server.artists(matching: text, offset: offset, limit: limit)
+    }
+    public func albums(matching text: String, offset: Int, limit: Int) async throws -> Page<Album> {
+        try await server.albums(matching: text, offset: offset, limit: limit)
+    }
+    public func tracks(matching text: String, offset: Int, limit: Int) async throws -> Page<Track> {
+        try await server.tracks(matching: text, offset: offset, limit: limit)
+    }
+    public func randomTracks(limit: Int) async throws -> [Track] { try await server.randomTracks(limit: limit) }
+    public func tracks(inAlbums ids: [ItemID]) async throws -> [Track] { try await server.tracks(inAlbums: ids) }
     public func albums(byArtist id: ItemID, offset: Int, limit: Int) async throws -> Page<Album> {
         try await server.albums(byArtist: id, offset: offset, limit: limit)
     }

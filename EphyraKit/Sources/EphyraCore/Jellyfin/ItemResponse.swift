@@ -127,7 +127,8 @@ struct ItemResponse: Decodable {
             genres: genres,
             overview: trimmedOverview,
             isFavorite: userData?.isFavorite ?? false,
-            artwork: artwork(serverID: serverID)
+            artwork: artwork(serverID: serverID),
+            sortName: sortName
         )
     }
 
@@ -135,7 +136,7 @@ struct ItemResponse: Decodable {
         guard type == "MusicArtist" else { return nil }
         return Artist(
             id: ItemID(serverID: serverID, itemID: id), name: name ?? "", artwork: artwork(serverID: serverID),
-            overview: trimmedOverview, isFavorite: userData?.isFavorite
+            overview: trimmedOverview, isFavorite: userData?.isFavorite, sortName: sortName
         )
     }
 
@@ -158,7 +159,7 @@ struct ItemResponse: Decodable {
 
     func genre(serverID: String) -> Genre? {
         guard type == "MusicGenre" else { return nil }
-        return Genre(id: ItemID(serverID: serverID, itemID: id), name: name ?? "")
+        return Genre(id: ItemID(serverID: serverID, itemID: id), name: name ?? "", sortName: sortName)
     }
 
     func playlist(serverID: String) -> Playlist? {

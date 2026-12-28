@@ -61,8 +61,10 @@ public final class AppSettings {
         didSet { save(hiddenHomeSections.map(\.rawValue), "hiddenHomeSections") }
     }
 
-    /// Chosen on the page of playlists itself.
+    // Chosen on the pages themselves.
     public var playlistOrder: PlaylistOrder { didSet { save(playlistOrder.rawValue, "playlistOrder") } }
+    public var albumOrder: AlbumOrder { didSet { save(albumOrder.rawValue, "albumOrder") } }
+    public var songOrder: SongOrder { didSet { save(songOrder.rawValue, "songOrder") } }
 
     /// By the ID of the playlist. Only those that are not in their own order.
     private var trackOrders: [String: String] { didSet { save(trackOrders, "trackOrders") } }
@@ -103,6 +105,8 @@ public final class AppSettings {
         theme = AppTheme(rawValue: value("theme", or: "")) ?? .system
         accent = AccentChoice(rawValue: value("accent", or: "")) ?? .blue
         playlistOrder = PlaylistOrder(rawValue: value("playlistOrder", or: "")) ?? .name
+        albumOrder = AlbumOrder(rawValue: value("albumOrder", or: "")) ?? .title
+        songOrder = SongOrder(rawValue: value("songOrder", or: "")) ?? .title
         trackOrders = value("trackOrders", or: [:])
         let hidden: [String] = value("hiddenHomeSections", or: [])
         hiddenHomeSections = Set(hidden.compactMap(HomeSection.init))

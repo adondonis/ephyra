@@ -56,6 +56,8 @@ public struct Track: Hashable, Codable, Identifiable, Sendable {
 public struct Album: Hashable, Codable, Identifiable, Sendable {
     public let id: ItemID
     public var title: String
+    /// What the server sorts it by. Only known in lists of the library.
+    public var sortName: String?
     public var artist: String?
     public var artistID: ItemID?
     public var year: Int?
@@ -70,10 +72,12 @@ public struct Album: Hashable, Codable, Identifiable, Sendable {
 
     public init(
         id: ItemID, title: String, artist: String? = nil, artistID: ItemID? = nil, year: Int? = nil,
-        releaseDate: Date? = nil, genres: [String]? = nil, overview: String? = nil, isFavorite: Bool, artwork: Artwork? = nil
+        releaseDate: Date? = nil, genres: [String]? = nil, overview: String? = nil, isFavorite: Bool, artwork: Artwork? = nil,
+        sortName: String? = nil
     ) {
         self.id = id
         self.title = title
+        self.sortName = sortName
         self.artist = artist
         self.artistID = artistID
         self.year = year
@@ -89,6 +93,8 @@ public struct Album: Hashable, Codable, Identifiable, Sendable {
 public struct Artist: Hashable, Codable, Identifiable, Sendable {
     public let id: ItemID
     public var name: String
+    /// What the server sorts it by. Only known in lists of the library.
+    public var sortName: String?
     public var artwork: Artwork?
     /// A text about the artist, if the server has one.
     public var overview: String?
@@ -96,10 +102,12 @@ public struct Artist: Hashable, Codable, Identifiable, Sendable {
     public var isFavorite: Bool?
 
     public init(
-        id: ItemID, name: String, artwork: Artwork? = nil, overview: String? = nil, isFavorite: Bool? = nil
+        id: ItemID, name: String, artwork: Artwork? = nil, overview: String? = nil, isFavorite: Bool? = nil,
+        sortName: String? = nil
     ) {
         self.id = id
         self.name = name
+        self.sortName = sortName
         self.artwork = artwork
         self.overview = overview
         self.isFavorite = isFavorite
@@ -109,10 +117,13 @@ public struct Artist: Hashable, Codable, Identifiable, Sendable {
 public struct Genre: Hashable, Identifiable, Sendable {
     public let id: ItemID
     public var name: String
+    /// What the server sorts it by.
+    public var sortName: String?
 
-    public init(id: ItemID, name: String) {
+    public init(id: ItemID, name: String, sortName: String? = nil) {
         self.id = id
         self.name = name
+        self.sortName = sortName
     }
 }
 

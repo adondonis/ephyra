@@ -32,6 +32,8 @@ struct AppSettingsTests {
             settings.theme = .dark
             settings.accent = .pink
             settings.playlistOrder = .recentlyUpdated
+            settings.albumOrder = .releaseDate
+            settings.songOrder = .mostPlayed
             let playlist = ItemID(serverID: "s", itemID: "p"), other = ItemID(serverID: "s", itemID: "o")
             settings.setTrackOrder(.artist, of: playlist)
             settings.setTrackOrder(.title, of: other)
@@ -54,6 +56,7 @@ struct AppSettingsTests {
             #expect(saved.theme == .dark)
             #expect(saved.accent == .pink)
             #expect(saved.playlistOrder == .recentlyUpdated)
+            #expect(saved.albumOrder == .releaseDate && saved.songOrder == .mostPlayed)
             #expect(saved.trackOrder(of: playlist) == .artist && saved.trackOrder(of: other) == .playlist)
             #expect(saved.homeSections == [.recentlyPlayed, .recentlyAdded, .playlists])
 

@@ -70,10 +70,24 @@ struct DemoRepository: MusicRepository, PlaybackSource {
     func artists(offset: Int, limit: Int) async throws -> Page<Artist> {
         Page(items: [Artist(id: id("artist"), name: "The Examples")], nextOffset: nil)
     }
-    func albums(offset: Int, limit: Int) async throws -> Page<Album> {
-        Page(items: allAlbums.sorted { $0.title < $1.title }, nextOffset: nil)
+    func albums(sortedBy order: AlbumOrder, offset: Int, limit: Int) async throws -> Page<Album> {
+        Page(items: order == .title ? allAlbums.sorted { $0.title < $1.title } : allAlbums, nextOffset: nil)
     }
-    func tracks(offset: Int, limit: Int) async throws -> Page<Track> { Page(items: allTracks, nextOffset: nil) }
+    func tracks(sortedBy order: SongOrder, offset: Int, limit: Int) async throws -> Page<Track> {
+        Page(items: order == .recentlyAdded ? allTracks.reversed() : allTracks, nextOffset: nil)
+    }
+    func artists(matching text: String, offset: Int, limit: Int) async throws -> Page<Artist> {
+        let all = try await artists(offset: 0, limit: limit).items
+        return Page(items: all.filter { $0.name.localizedCaseInsensitiveContains(text) }, nextOffset: nil)
+    }
+    func albums(matching text: String, offset: Int, limit: Int) async throws -> Page<Album> {
+        Page(items: allAlbums.filter { $0.title.localizedCaseInsensitiveContains(text) }, nextOffset: nil)
+    }
+    func tracks(matching text: String, offset: Int, limit: Int) async throws -> Page<Track> {
+        Page(items: allTracks.filter { $0.title.localizedCaseInsensitiveContains(text) }, nextOffset: nil)
+    }
+    func randomTracks(limit: Int) async throws -> [Track] { allTracks.shuffled() }
+    func tracks(inAlbums ids: [ItemID]) async throws -> [Track] { albumTracks }
     func albums(byArtist id: ItemID, offset: Int, limit: Int) async throws -> Page<Album> {
         Page(items: allAlbums, nextOffset: nil)
     }

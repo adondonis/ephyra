@@ -18,6 +18,7 @@ struct PlaylistsView: View {
     @State private var revision = 0
     @State private var isNaming = false
     @State private var name = ""
+    @State private var searchText = ""
     @State private var failure: String?
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -27,24 +28,24 @@ struct PlaylistsView: View {
         let request = Request(order: settings.playlistOrder, revision: revision + edited.revision)
         Group {
             if let playlists {
-                PagedGrid(pager: playlists, empty: "No Playlists", item: HomeItem.playlist)
+                list(of: playlists)
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .navigationTitle("Playlists")
-        .toolbarTitleDisplayMode(.large)
+        .libraryTitle(Text("Playlists"))
+        .librarySearch(text: $searchText, prompt: "Search Playlists")
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Menu("Sort", systemImage: "arrow.up.arrow.down") {
-                    Picker("Sort By", selection: $settings.playlistOrder) {
-                        ForEach(PlaylistOrder.allCases, id: \.self) { Text($0.title) }
-                    }
-                }
                 Button("New Playlist", systemImage: "plus") {
                     name = ""
                     isNaming = true
+                }
+                Menu("Sort", systemImage: "line.3.horizontal.decrease") {
+                    Picker("Sort By", selection: $settings.playlistOrder) {
+                        ForEach(PlaylistOrder.allCases, id: \.self) { Text($0.title) }
+                    }
                 }
             }
         }
@@ -73,6 +74,41 @@ struct PlaylistsView: View {
         }
     }
 
+    private func list(of playlists: Pager<Playlist>) -> some View {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let all = playlists.items.map(edited.latest)
+        let found = query.isEmpty ? all : all.filter { $0.title.localizedStandardContains(query) }
+        return List {
+            // By position: a playlist can turn up twice if the list changes between two pages.
+            ForEach(Array(found.enumerated()), id: \.offset) { _, playlist in
+                PlaylistRow(playlist: playlist)
+                    .listRowInsets(EdgeInsets(
+                        top: 8, leading: LibraryMetrics.margin, bottom: 8, trailing: LibraryMetrics.margin
+                    ))
+            }
+            PagerFooter(pager: playlists)
+                .listRowSeparator(.hidden)
+        }
+        .listStyle(.plain)
+        .scrollingMovesTabBar()
+        .overlay {
+            if playlists.isEmpty {
+                ContentUnavailableView("No Playlists", systemImage: "music.note.list")
+            } else if found.isEmpty, playlists.nextOffset == nil {
+                ContentUnavailableView.search(text: query)
+            }
+        }
+        // A search covers the playlists further down too.
+        .task(id: SearchID(isSearching: !query.isEmpty, list: ObjectIdentifier(playlists))) {
+            if !query.isEmpty { await playlists.loadAll() }
+        }
+    }
+
+    private struct SearchID: Equatable {
+        let isSearching: Bool
+        let list: ObjectIdentifier
+    }
+
     private func create() {
         let name = trimmedName
         guard !name.isEmpty else { return }
@@ -83,6 +119,38 @@ struct PlaylistsView: View {
             } catch {
                 failure = errorMessage(for: error)
             }
+        }
+    }
+}
+
+/// A playlist with a large cover, and a star in the margin for the favorite songs.
+private struct PlaylistRow: View {
+    let playlist: Playlist
+
+    var body: some View {
+        let item = SearchItem.playlist(playlist)
+        NavigationLink(value: HomeItem.playlist(playlist)) {
+            HStack(spacing: 12) {
+                ArtworkView(artwork: playlist.artwork, pixels: 200, cornerRadius: 6, isFavorites: playlist.isFavorites)
+                    .frame(width: 64)
+                    .overlay(alignment: .leading) {
+                        if playlist.isFavorites {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 9))
+                                .foregroundStyle(.yellow)
+                                .frame(width: 17)
+                                .offset(x: -17)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                Text(playlist.title)
+                    .lineLimit(2)
+            }
+        }
+        .contextMenu {
+            DownloadMenuButton(item: item)
+            PinButton(item: item)
+            RemoveDownloadButton(item: item)
         }
     }
 }
@@ -98,19 +166,35 @@ private extension PlaylistOrder {
 }
 
 /// A page of cards that loads more while scrolling.
-struct PagedGrid<Item: Sendable>: View {
+struct PagedGrid<Item: Sendable, Header: View>: View {
     let pager: Pager<Item>
     let empty: LocalizedStringKey
     let item: (Item) -> HomeItem
+    /// What the items are sorted by. Nil if they are not in alphabetical order.
+    var key: ((Item) -> SortKey?)?
+    /// Shown above the cards, if there are any.
+    @ViewBuilder let header: Header
 
     var body: some View {
         ScrollView {
             // Lazy, or the footer would load every page at once.
             LazyVStack(spacing: 16) {
-                CardGrid(items: pager.items.map(item))
+                if !pager.items.isEmpty {
+                    header
+                        .padding(.bottom, LibraryMetrics.belowButtons - 16)
+                }
+                ForEach(LetterIndex.groups(of: pager.items) { key?($0) }, id: \.rowID) { group in
+                    VStack(alignment: .leading, spacing: LibraryMetrics.belowHeading) {
+                        if let heading = group.heading { LetterHeading(heading) }
+                        CardGrid(items: pager.items[group.range].map(item))
+                    }
+                    .padding(.top, group.range.lowerBound == 0 ? 0 : LibraryMetrics.aboveHeading - 16)
+                }
                 PagerFooter(pager: pager)
             }
-            .padding()
+            .padding(.horizontal, LibraryMetrics.margin)
+            .padding(.top, LibraryMetrics.top)
+            .padding(.bottom)
         }
         .scrollingMovesTabBar()
         .overlay {
@@ -119,11 +203,17 @@ struct PagedGrid<Item: Sendable>: View {
     }
 }
 
+extension PagedGrid where Header == EmptyView {
+    init(pager: Pager<Item>, empty: LocalizedStringKey, item: @escaping (Item) -> HomeItem, key: ((Item) -> SortKey?)? = nil) {
+        self.init(pager: pager, empty: empty, item: item, key: key) { EmptyView() }
+    }
+}
+
 struct CardGrid: View {
     let items: [HomeItem]
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16, alignment: .top)], spacing: 20) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12, alignment: .top)], spacing: 20) {
             // By position: an item can turn up twice if the list changes between two pages.
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 MusicCardLink(item: item)

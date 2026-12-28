@@ -50,7 +50,7 @@ extension View {
         .navigationDestination(for: Artist.self) { ArtistView(artist: $0, repository: repository) }
         .navigationDestination(for: ArtistPage.self) { page in
             switch page {
-            case .songs(let artist): SongsView(artist: artist, repository: repository)
+            case .songs(let artist): ArtistSongsView(artist: artist, repository: repository)
             case .albums(let artist): ArtistAlbumsView(artist: artist, repository: repository)
             }
         }

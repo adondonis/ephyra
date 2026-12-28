@@ -7,6 +7,21 @@ public enum PlaylistOrder: String, CaseIterable, Sendable {
     case recentlyCreated
 }
 
+public enum AlbumOrder: String, CaseIterable, Sendable {
+    case title, artist
+    case recentlyAdded
+    /// Newest first.
+    case releaseDate
+}
+
+public enum SongOrder: String, CaseIterable, Sendable {
+    case title
+    /// By the artist of the album, which keeps albums together.
+    case artist
+    case recentlyAdded
+    case mostPlayed
+}
+
 /// What the user can change about a playlist, beyond its name.
 public struct PlaylistOptions: Equatable, Sendable {
     /// Whether every user of the server can see it.
@@ -23,6 +38,16 @@ extension MusicRepository {
     /// By name.
     public func playlists(offset: Int, limit: Int) async throws -> Page<Playlist> {
         try await playlists(sortedBy: .name, offset: offset, limit: limit)
+    }
+
+    /// By title.
+    public func albums(offset: Int, limit: Int) async throws -> Page<Album> {
+        try await albums(sortedBy: .title, offset: offset, limit: limit)
+    }
+
+    /// By title.
+    public func tracks(offset: Int, limit: Int) async throws -> Page<Track> {
+        try await tracks(sortedBy: .title, offset: offset, limit: limit)
     }
 }
 
@@ -43,10 +68,17 @@ public protocol MusicRepository: Sendable {
     func items(_ ids: [ItemID]) async throws -> [SearchItem]
     /// Newest first, without the album itself. Empty for compilations and unknown artists.
     func otherAlbums(byArtistOf album: Album, limit: Int) async throws -> [Album]
-    // Everything in the library, by name.
+    // Everything in the library.
+    /// By name.
     func artists(offset: Int, limit: Int) async throws -> Page<Artist>
-    func albums(offset: Int, limit: Int) async throws -> Page<Album>
-    func tracks(offset: Int, limit: Int) async throws -> Page<Track>
+    func albums(sortedBy order: AlbumOrder, offset: Int, limit: Int) async throws -> Page<Album>
+    func tracks(sortedBy order: SongOrder, offset: Int, limit: Int) async throws -> Page<Track>
+    // Those in the library whose name has the text in it, best match first.
+    func artists(matching text: String, offset: Int, limit: Int) async throws -> Page<Artist>
+    func albums(matching text: String, offset: Int, limit: Int) async throws -> Page<Album>
+    func tracks(matching text: String, offset: Int, limit: Int) async throws -> Page<Track>
+    /// Different ones each time, from the whole library.
+    func randomTracks(limit: Int) async throws -> [Track]
     /// Newest first.
     func albums(byArtist id: ItemID, offset: Int, limit: Int) async throws -> Page<Album>
     /// With everything the server knows about them.
@@ -71,6 +103,8 @@ public protocol MusicRepository: Sendable {
     func setArtwork(_ jpeg: Data, ofPlaylist id: ItemID) async throws
     /// Ordered by disc, then track number.
     func tracks(inAlbum id: ItemID) async throws -> [Track]
+    /// One album after the other, in the order given.
+    func tracks(inAlbums ids: [ItemID]) async throws -> [Track]
     /// In playlist order. The same track can appear more than once.
     func tracks(inPlaylist id: ItemID, offset: Int, limit: Int) async throws -> Page<Track>
     /// Adds a song, or every song of an album in order, at the end.
