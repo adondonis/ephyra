@@ -1,4 +1,7 @@
 {
+  "features": [
+    "refractivity"
+  ],
   "fill-specializations": [
     {
       "value": {
@@ -21,20 +24,7 @@
     {
       "appearance": "dark",
       "value": {
-        "linear-gradient": [
-          "srgb:0.10196,0.03922,0.12941,1.00000",
-          "srgb:0.03137,0.01176,0.05098,1.00000"
-        ],
-        "orientation": {
-          "start": {
-            "x": 0.2,
-            "y": 0
-          },
-          "stop": {
-            "x": 0.8,
-            "y": 1
-          }
-        }
+        "solid": "gray:0.00000,1.00000"
       }
     }
   ],
@@ -73,6 +63,39 @@
           "name": "ribbon"
         }
       ],
+      "name": "ribbon",
+      "refractivity": {
+        "depth": 0.4,
+        "enabled": true,
+        "strength": 0.4
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.2
+      }
+    },
+    {
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "gray:0.60000,1.00000"
+              }
+            }
+          ],
+          "glass": true,
+          "image-name": "tail.svg",
+          "name": "tail"
+        }
+      ],
+      "name": "tail",
       "shadow": {
         "kind": "neutral",
         "opacity": 0.5
