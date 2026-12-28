@@ -23,9 +23,7 @@
     },
     {
       "appearance": "dark",
-      "value": {
-        "solid": "gray:0.00000,1.00000"
-      }
+      "value": "system-dark"
     }
   ],
   "groups": [
