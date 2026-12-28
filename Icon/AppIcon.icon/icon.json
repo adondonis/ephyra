@@ -3,16 +3,16 @@
     {
       "value": {
         "linear-gradient": [
-          "srgb:0.02745,0.10196,0.23922,1.00000",
-          "srgb:0.05490,0.48627,0.52549,1.00000"
+          "srgb:0.16863,0.06275,0.21176,1.00000",
+          "srgb:0.07059,0.02745,0.10980,1.00000"
         ],
         "orientation": {
           "start": {
-            "x": 0.25,
+            "x": 0.2,
             "y": 0
           },
           "stop": {
-            "x": 0.75,
+            "x": 0.8,
             "y": 1
           }
         }
@@ -22,16 +22,16 @@
       "appearance": "dark",
       "value": {
         "linear-gradient": [
-          "srgb:0.01176,0.04314,0.10980,1.00000",
-          "srgb:0.03137,0.26667,0.29804,1.00000"
+          "srgb:0.10196,0.03922,0.12941,1.00000",
+          "srgb:0.03137,0.01176,0.05098,1.00000"
         ],
         "orientation": {
           "start": {
-            "x": 0.25,
+            "x": 0.2,
             "y": 0
           },
           "stop": {
-            "x": 0.75,
+            "x": 0.8,
             "y": 1
           }
         }
@@ -42,25 +42,35 @@
     {
       "layers": [
         {
-          "fill": {
-            "linear-gradient": [
-              "srgb:1.00000,1.00000,1.00000,1.00000",
-              "srgb:0.64706,0.92157,0.90980,1.00000"
-            ],
-            "orientation": {
-              "start": {
-                "x": 0.5,
-                "y": 0
-              },
-              "stop": {
-                "x": 0.5,
-                "y": 1
+          "glass": false,
+          "image-name": "shadow.png",
+          "name": "shadow"
+        },
+        {
+          "fill-specializations": [
+            {
+              "appearance": "tinted",
+              "value": {
+                "linear-gradient": [
+                  "gray:1.00000,1.00000",
+                  "gray:0.72000,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
               }
             }
-          },
+          ],
           "glass": true,
-          "image-name": "ephyra.svg",
-          "name": "ephyra"
+          "image-name": "ribbon.svg",
+          "name": "ribbon"
         }
       ],
       "shadow": {
