@@ -10,12 +10,16 @@ building the app yourself.
 | `EphyraKit/Sources/EphyraCore` | Models and logic. No Apple-only frameworks, so it builds and tests on Linux. |
 | `EphyraKit/Sources/EphyraPlatform` | Apple framework code behind Core protocols. iOS only. |
 | `App` | SwiftUI views and view models. |
+| `Widgets` | The Home Screen widgets. They only show what the app writes to a folder that both share. |
 | `Icon` | The app icon: `AppIcon.icon` for Xcode, with layers for the looks of iOS 26 and 27, and `AppIcon.png` for xtool, made from `AppIcon.svg`. |
 | `UITests` | Simulator tests that also produce screenshots in CI. |
 | `Package.swift`, `xtool.yml` | Build the app on Linux with xtool. |
 | `project.yml` | Builds the same sources with Xcode in CI, through XcodeGen. |
 
 The bundle ID is set in both `xtool.yml` and `project.yml`.
+
+The buttons of the widgets need App Intents, and only Xcode can write the list of intents that iOS looks for. In a build
+with xtool they open the app instead, which then plays.
 
 ## Test on Linux
 
@@ -40,7 +44,8 @@ xtool dev
 On the device, turn on Developer Mode and trust the developer profile if iOS asks.
 
 To install a release instead, download its IPA and run `xtool install` with it. It is not signed, so it cannot be
-installed without a tool like xtool, which signs it with your own Apple account.
+installed without a tool like xtool, which signs it with your own Apple account. That tool has to keep the app group, or
+the widgets stay empty.
 
 `xtool dev` is confirmed on a device. Installing an IPA from GitHub has not been tried yet.
 

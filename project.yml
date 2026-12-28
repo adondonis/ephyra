@@ -15,19 +15,37 @@ targets:
     platform: iOS
     sources:
       - path: App
-        excludes: [Info.plist]
+        excludes: [Info.plist, Ephyra.entitlements]
       - path: Icon/AppIcon.icon
     dependencies:
       - package: EphyraKit
         product: EphyraCore
       - package: EphyraKit
         product: EphyraPlatform
+      - target: EphyraWidgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.ephyra.Ephyra
         # Xcode fills in the standard keys; ours come from the file that xtool also uses.
         INFOPLIST_FILE: App/Info.plist
         GENERATE_INFOPLIST_FILE: true
+        CODE_SIGN_ENTITLEMENTS: App/Ephyra.entitlements
+  EphyraWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+        excludes: [Info.plist]
+    dependencies:
+      - package: EphyraKit
+        product: EphyraCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.ephyra.Ephyra.EphyraWidgets
+        INFOPLIST_FILE: Widgets/Info.plist
+        GENERATE_INFOPLIST_FILE: true
+        # The same group as the app.
+        CODE_SIGN_ENTITLEMENTS: App/Ephyra.entitlements
   EphyraUITests:
     type: bundle.ui-testing
     platform: iOS

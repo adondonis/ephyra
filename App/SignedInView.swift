@@ -1,29 +1,17 @@
 import EphyraCore
-import EphyraPlatform
 import SwiftUI
 
 /// Everything that belongs to one account: its music, artwork and player.
 struct SignedInView: View {
-    typealias Repository = MusicRepository & PlaybackSource
-
     /// A song or album to add to a playlist.
     private struct PlaylistRequest: Identifiable {
         let id: ItemID
     }
 
-    /// The server, or the downloads while it does not answer.
-    @State private var repository: any Repository
-    @State private var downloads: Downloads
-    @State private var network: NetworkMonitor
-    private let settings: AppSettings
-    private let cacheDirectory: URL
+    private let services: AccountServices
     private let onUnauthorized: () -> Void
 
-    @State private var artwork: ArtworkSource
     @State private var lyrics: SongLyrics
-    @State private var player: Player
-    @State private var favorites: Favorites
-    @State private var controls: SystemControls
     @State private var recentSearches: RecentSearches
     @State private var pins: Pins
     @State private var libraries: MusicLibraries
@@ -39,55 +27,29 @@ struct SignedInView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.highlight) private var highlight
 
-    /// - Parameters:
-    ///   - findsLyricsOnline: Whether to look for lyrics beyond the server.
-    ///   - downloader: Nil for the one of the system.
-    init(
-        repository server: any Repository, settings: AppSettings, cacheDirectory: URL, dataDirectory: URL,
-        findsLyricsOnline: Bool = true, downloader: (any FileDownloader)? = nil,
-        onUnauthorized: @escaping () -> Void
-    ) {
-        let downloads = Downloads(
-            source: server, folder: dataDirectory, downloader: downloader ?? BackgroundDownloader.shared,
-            settings: settings
-        )
-        _downloads = State(initialValue: downloads)
-        let repository = OfflineRepository(server: server, downloads: downloads)
-        _repository = State(initialValue: repository)
-        self.settings = settings
-        self.cacheDirectory = cacheDirectory
+    /// - Parameter findsLyricsOnline: Whether to look for lyrics beyond the server.
+    init(services: AccountServices, findsLyricsOnline: Bool = true, onUnauthorized: @escaping () -> Void) {
+        self.services = services
         self.onUnauthorized = onUnauthorized
-        let artwork = ArtworkSource(
-            repository: repository, loader: ArtworkLoader(directory: cacheDirectory.appending(path: "Artwork")),
-            downloads: downloads
-        )
-        _artwork = State(initialValue: artwork)
+        let repository = services.repository
+        let dataDirectory = services.dataDirectory
         _lyrics = State(initialValue: SongLyrics(
-            finder: LyricsFinder(repository: repository, isOnline: findsLyricsOnline, settings: settings)
+            finder: LyricsFinder(repository: repository, isOnline: findsLyricsOnline, settings: services.settings)
         ))
-        let network = NetworkMonitor()
-        _network = State(initialValue: network)
-        var conditions = PlaybackConditions()
-        conditions.isCellular = { network.isCellular }
-        conditions.isOffline = { network.isOffline }
-        conditions.localAudio = { downloads.audio(for: $0) }
-        let player = Player(
-            engine: AVPlayerEngine(), source: repository, settings: settings, conditions: conditions
-        )
-        _player = State(initialValue: player)
-        let favorites = Favorites(repository: repository, player: player)
-        _favorites = State(initialValue: favorites)
-        _recentSearches = State(initialValue: RecentSearches(file: cacheDirectory.appending(path: "searches.json")))
+        _recentSearches = State(initialValue: RecentSearches(
+            file: services.cacheDirectory.appending(path: "searches.json")
+        ))
         _pins = State(initialValue: Pins(file: dataDirectory.appending(path: "pins.json")))
         _libraries = State(initialValue: MusicLibraries(
             repository: repository, file: dataDirectory.appending(path: "libraries.json"),
-            homeCache: HomeView.cacheFile(in: cacheDirectory)
-        ))
-        _controls = State(initialValue: SystemControls(
-            artworkImage: { await artwork.image(for: $0, pixels: 1000) },
-            isFavorite: favorites.contains, setFavorite: { favorites.set($0, for: $1) }
+            homeCache: HomeView.cacheFile(in: services.cacheDirectory)
         ))
     }
+
+    private var repository: any AccountServices.Repository { services.repository }
+    private var settings: AppSettings { services.settings }
+    private var player: Player { services.player }
+    private var downloads: Downloads { services.downloads }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -104,7 +66,8 @@ struct SignedInView: View {
         TabView(selection: $tab) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
                 HomeView(
-                    repository: repository, cacheDirectory: cacheDirectory, path: path(for: .home),
+                    repository: repository, cacheDirectory: services.cacheDirectory, path: path(for: .home),
+                    onRecentlyPlayed: { services.widgets.update(albums: $0, hasCurrent: player.current != nil) },
                     onUnauthorized: onUnauthorized
                 )
                 .id(libraries.revision)
@@ -118,7 +81,7 @@ struct SignedInView: View {
             }
             Tab("Downloads", systemImage: "arrow.down.circle.fill", value: AppTab.downloads) {
                 DownloadsView(
-                    repository: repository, isCellular: { network.isCellular }, path: path(for: .downloads)
+                    repository: repository, isCellular: { services.network.isCellular }, path: path(for: .downloads)
                 )
                 .tint(Color.primary)
             }
@@ -178,9 +141,9 @@ struct SignedInView: View {
             .environment(tabBar)
             .environment(queueToast)
             .environment(editedPlaylists)
-            .environment(artwork)
+            .environment(services.artwork)
             .environment(player)
-            .environment(favorites)
+            .environment(services.favorites)
             .environment(pins)
             .environment(libraries)
             .environment(downloads)
@@ -196,12 +159,8 @@ struct SignedInView: View {
                 await startedDownloads
                 await refreshedImage
             }
-            .onAppear { controls.connect(to: player) }
+            .onAppear { services.start() }
             // Switching accounts or signing out removes this view.
-            .onDisappear {
-                player.stop()
-                downloads.stop()
-                controls.disconnect()
-            }
+            .onDisappear { AppModel.shared.stop(services) }
     }
 }

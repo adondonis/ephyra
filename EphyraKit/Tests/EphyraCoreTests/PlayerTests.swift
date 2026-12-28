@@ -598,6 +598,16 @@ struct PlayerTests {
         #expect(queued == ["a", "b", "c"])
     }
 
+    @Test func playsWithoutAskingAndKeepsQueuedSongs() {
+        player.play(tracks("a", "b"))
+        player.addToQueue(tracks("n"))
+        player.playKeepingAdded(tracks("c", "d", "e"), startingAt: 1)
+        #expect(!player.isAskingToClearQueue)
+        #expect(player.current?.title == "d")
+        #expect(player.queue?.upNext.map(\.track.title) == ["n", "e"])
+        #expect(engine.loaded == ["a", "d"])
+    }
+
     @Test func stationKeepsQueuedSongs() async {
         player.play(tracks("a", "b"))
         player.addToQueue(tracks("n"))

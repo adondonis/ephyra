@@ -146,6 +146,14 @@ public final class Player {
         start(PlayQueue(list.items, startingAt: index, from: source, playlist: playlist), continuingWith: list)
     }
 
+    /// For when the user cannot be asked about the songs that they added to the queue: those stay, and come next.
+    public func playKeepingAdded(_ tracks: [Track], startingAt index: Int = 0, from source: String? = nil) {
+        guard var new = PlayQueue(tracks, startingAt: index, from: source) else { return }
+        new.addToQueue(queue?.added ?? [])
+        waiting = nil
+        replaceQueue(with: new, continuingWith: nil)
+    }
+
     public func shuffle(_ tracks: [Track], from source: String? = nil, playlist: Playlist? = nil) {
         start(Self.shuffled(tracks, from: source, playlist: playlist))
     }
