@@ -35,10 +35,11 @@ export no_proxy=127.0.0.1 NO_PROXY=127.0.0.1
 
 # Titles sort differently from track order, so wrong ordering shows up.
 track() { # file title artist album disc track [date]
-    mkdir -p "$(dirname "$work/music/$1")"
+    local file=$work/${library:-music}/$1
+    mkdir -p "$(dirname "$file")"
     ffmpeg -nostdin -loglevel error -f lavfi -i sine=duration=2 \
         -metadata title="$2" -metadata artist="$3" -metadata album_artist="$3" \
-        -metadata genre="${genre:-Jazz}" -metadata album="$4" -metadata disc="$5" -metadata track="$6" ${7:+-metadata date="$7"} "$work/music/$1"
+        -metadata genre="${genre:-Jazz}" -metadata album="$4" -metadata disc="$5" -metadata track="$6" ${7:+-metadata date="$7"} "$file"
 }
 track Alpha/Double/a.flac Zulu Alpha Double 1 1
 track Alpha/Double/b.flac Mike Alpha Double 1 2
@@ -50,6 +51,10 @@ track Beta/Older/a.mp3 Papa Beta Older 1 1 2001
 printf '[00:00.50]<00:00.50>Two <00:00.80>words\n[00:01.20]<00:01.20>Then <00:01.40>three <00:01.60>more\n' > "$work/music/Beta/Older/a.lrc"
 track Beta/Newer/a.mp3 Quebec Beta Newer 1 1 2011-03-06
 genre=Ambient track Gamma/Converted/a.opus Oscar Gamma Converted 1 1
+# A second library, which has an artist and a genre in common with the first.
+library=more track Alpha/Second/a.flac India Alpha Second 1 1
+library=more genre=Rock track Delta/Third/a.flac Hotel Delta Third 1 1
+library=more genre=Rock track Delta/Fourth/a.flac apple Delta Fourth 1 1
 ffmpeg -nostdin -loglevel error -f lavfi -i color=red:size=300x300 -frames:v 1 "$work/music/Alpha/Double/cover.jpg"
 printf '<album><title>Double</title><plot>First paragraph.\n\nSecond paragraph.</plot></album>' > "$work/music/Alpha/Double/album.nfo"
 
@@ -93,12 +98,14 @@ base64 -w0 "$work/alice.png" | curl -fsS -m 20 "$url/UserImage?userId=$user" -H 
 api POST Users/New '{"Name":"bob","Password":"bob-password"}' > /dev/null
 api POST Users/New '{"Name":"carol","Password":"carol-password"}' > /dev/null
 api POST Users/New '{"Name":"dave","Password":"dave-password"}' > /dev/null
+erin=$(api POST Users/New '{"Name":"erin","Password":"erin-password"}' | jq -r .Id)
 # No online metadata: lookups for made-up albums are slow and would make the tests depend on other sites.
-options=$(jq -n --arg path "$work/music" '{LibraryOptions: {
+options() { jq -n --arg path "$work/$1" '{LibraryOptions: {
     PathInfos: [{Path: $path}],
     TypeOptions: ["MusicArtist", "MusicAlbum", "Audio"] | map({Type: ., MetadataFetchers: [], ImageFetchers: []})
-}}')
-api POST 'Library/VirtualFolders?name=Music&collectionType=music&refreshLibrary=false' "$options"
+}}'; }
+api POST 'Library/VirtualFolders?name=Music&collectionType=music&refreshLibrary=false' "$(options music)"
+api POST 'Library/VirtualFolders?name=More&collectionType=music&refreshLibrary=false' "$(options more)"
 
 # Comes first in the list of libraries. The server's own list of latest items depends on that.
 mkdir -p "$work/films"
@@ -108,7 +115,7 @@ api POST 'Library/VirtualFolders?name=Films&collectionType=movies&refreshLibrary
 items() { api GET "Items?userId=$user&recursive=true&includeItemTypes=$1&fields=Genres,Overview"; }
 id_of() { items "$1" | jq -er --arg name "$2" '.Items[] | select(.Name == $name).Id'; }
 scanned() { # Tracks are listed under their file names until their tags are read.
-    items Audio | jq -e '([.Items[].Name] | sort) == ["Bravo", "Mike", "Oscar", "Papa", "Quebec", "Solo", "Yankee", "Zulu"] and all(.Items[]; .AlbumId)' &&
+    items Audio | jq -e '([.Items[].Name] | sort) == ["Bravo", "Hotel", "India", "Mike", "Oscar", "Papa", "Quebec", "Solo", "Yankee", "Zulu", "apple"] and all(.Items[]; .AlbumId)' &&
         items MusicAlbum | jq -e '.Items[] | select(.Name == "Double") | .ImageTags.Primary and .Overview and (.Genres | length > 0)'
 }
 # The server drops a scan request while its own startup scan is running, so ask again whenever it is idle.
@@ -120,6 +127,14 @@ scanned_or_rescan() {
     return 1
 }
 wait_for "the library scan" scanned_or_rescan
+
+# Only erin sees the second library.
+folders=$(api GET Library/VirtualFolders | jq '[.[] | select(.Name != "More").ItemId]')
+for id in $(api GET Users | jq -r --arg erin "$erin" '.[].Id | select(. != $erin)'); do
+    policy=$(api GET "Users/$id" | jq --argjson folders "$folders" \
+        '.Policy | .EnableAllFolders = false | .EnabledFolders = $folders')
+    api POST "Users/$id/Policy" "$policy"
+done
 
 solo=$(id_of Audio Solo)
 yankee=$(id_of Audio Yankee)

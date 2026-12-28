@@ -70,9 +70,9 @@ public final class HomeModel {
         shelves[section] ?? Shelf()
     }
 
-    public func refresh() async {
+    public func refresh(_ sections: [HomeSection] = HomeSection.allCases) async {
         await withTaskGroup { group in
-            for section in HomeSection.allCases {
+            for section in sections {
                 group.addTask { await self.load(section) }
             }
         }

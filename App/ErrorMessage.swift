@@ -24,6 +24,8 @@ func errorMessage(for error: any Error) -> String? {
         "The server reported an error (\(status))."
     case JellyfinError.unexpectedResponse:
         "The server sent an answer that Ephyra does not understand."
+    case PlaybackError.cellularIsOff:
+        "Playing over cellular is turned off in Settings."
     default:
         error.localizedDescription
     }

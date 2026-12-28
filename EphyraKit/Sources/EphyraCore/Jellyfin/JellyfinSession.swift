@@ -4,6 +4,7 @@ import Foundation
 public struct JellyfinSession: Sendable {
     public let account: Account
     let http: HTTP
+    private let filter = LibraryFilter()
 
     public init(account: Account, token: String, identity: ClientIdentity) {
         self.init(
@@ -39,6 +40,15 @@ public struct JellyfinSession: Sendable {
 }
 
 extension JellyfinSession: MusicRepository {
+    public func musicLibraries() async throws -> [MusicLibrary] {
+        let response: ItemsResponse = try await http.get("UserViews", query: ["userId": account.id.userID])
+        return response.items.compactMap { $0.musicLibrary(serverID: account.id.serverID) }
+    }
+
+    public func showOnly(_ libraries: [ItemID]?) {
+        filter.shown = libraries?.map(\.itemID)
+    }
+
     public func recentlyPlayedTracks(limit: Int) async throws -> [Track] {
         try await playedTracks(sortedBy: "DatePlayed", limit: limit)
     }
@@ -63,7 +73,7 @@ extension JellyfinSession: MusicRepository {
             "ids": ids.map(\.itemID).joined(separator: ","),
             "includeItemTypes": "MusicAlbum",
             "fields": "Genres,Overview",
-        ]) { $0.album(serverID: $1) }.items
+        ], isFiltered: false) { $0.album(serverID: $1) }.items
         let byID = Dictionary(albums.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return ids.compactMap { byID[$0] }
     }
@@ -77,7 +87,7 @@ extension JellyfinSession: MusicRepository {
                 "ids": onServer.map(\.itemID).joined(separator: ","),
                 "includeItemTypes": "MusicAlbum,Playlist,Audio",
                 "fields": "Genres,Overview,ChildCount",
-            ]) { item, serverID in
+            ], isFiltered: false) { item, serverID in
                 item.album(serverID: serverID).map(SearchItem.album)
                     ?? item.playlist(serverID: serverID).map(SearchItem.playlist)
                     ?? item.track(serverID: serverID).map(SearchItem.track)
@@ -121,13 +131,9 @@ extension JellyfinSession: MusicRepository {
 
     public func genres(offset: Int, limit: Int) async throws -> Page<Genre> {
         // Not `Genres`: across all libraries, that leaves out the ones for music.
-        return page(try await http.get("MusicGenres", query: [
-            "userId": account.id.userID,
-            "includeItemTypes": "MusicAlbum",
-            "sortBy": "SortName",
-            "startIndex": String(offset),
-            "limit": String(limit),
-        ]), offset: offset) { $0.genre(serverID: $1) }
+        return try await list(
+            "MusicGenres", ["includeItemTypes": "MusicAlbum", "sortBy": "SortName"], offset: offset, limit: limit
+        ) { $0.genre(serverID: $1) }
     }
 
     public func albums(inGenre id: ItemID, offset: Int, limit: Int) async throws -> Page<Album> {
@@ -167,9 +173,16 @@ extension JellyfinSession: MusicRepository {
     public func similarArtists(to id: ItemID, limit: Int) async throws -> [Artist] {
         let response: ItemsResponse = try await http.get("Artists/\(id.itemID)/Similar", query: [
             "userId": account.id.userID,
-            "limit": String(limit),
+            "limit": String(limitBeforeFilter(limit)),
         ])
-        return response.items.compactMap { $0.artist(serverID: account.id.serverID) }
+        let artists = response.items.compactMap { $0.artist(serverID: account.id.serverID) }
+        guard filter.shown != nil, !artists.isEmpty else { return artists }
+        // The server cannot say which library an artist is in, but it can list their albums by library.
+        let shown = Set(try await items([
+            "albumArtistIds": artists.map(\.id.itemID).joined(separator: ","), "includeItemTypes": "MusicAlbum",
+        ]) { item, _ in item.albumArtists?.compactMap(\.name) }.items.joined())
+        // By name, because an artist has an ID for each library they are in.
+        return Array(artists.filter { shown.contains($0.name) }.prefix(limit))
     }
 
     public func search(_ text: String, limit: Int) async throws -> SearchResults {
@@ -192,14 +205,9 @@ extension JellyfinSession: MusicRepository {
     // Without a text to match, these list everything.
 
     private func artists(matching text: String?, offset: Int, limit: Int) async throws -> Page<Artist> {
-        var query = [
-            "userId": account.id.userID,
-            "sortBy": "SortName",
-            "startIndex": String(offset),
-            "limit": String(limit),
-        ]
+        var query = ["sortBy": "SortName"]
         query["searchTerm"] = text
-        return page(try await http.get("Artists/AlbumArtists", query: query), offset: offset) { $0.artist(serverID: $1) }
+        return try await list("Artists/AlbumArtists", query, offset: offset, limit: limit) { $0.artist(serverID: $1) }
     }
 
     private func albums(matching text: String?, offset: Int, limit: Int) async throws -> Page<Album> {
@@ -220,7 +228,7 @@ extension JellyfinSession: MusicRepository {
             "includeItemTypes": "Playlist", "mediaTypes": "Audio", "fields": "ChildCount", "sortBy": "SortName",
         ]
         query["searchTerm"] = text
-        return try await items(query, offset: offset, limit: limit) { $0.playlist(serverID: $1) }
+        return try await items(query, offset: offset, limit: limit, isFiltered: false) { $0.playlist(serverID: $1) }
     }
 
     /// Possibly empty.
@@ -241,7 +249,7 @@ extension JellyfinSession: MusicRepository {
             "includeItemTypes": "Audio",
             "fields": "MediaSources",
             "sortBy": "ParentIndexNumber,IndexNumber,SortName",
-        ]) { $0.track(serverID: $1) }.items
+        ], isFiltered: false) { $0.track(serverID: $1) }.items
         return Self.inAlbumOrder(tracks)
     }
 
@@ -261,7 +269,7 @@ extension JellyfinSession: MusicRepository {
                 "includeItemTypes": "Audio",
                 "filters": "IsFavorite",
                 "sortBy": "Name",
-            ], offset: offset, limit: limit) { $0.track(serverID: $1) }
+            ], offset: offset, limit: limit, isFiltered: false) { $0.track(serverID: $1) }
         }
         let response: ItemsResponse = try await http.get("Playlists/\(id.itemID)/Items", query: [
             "userId": account.id.userID,
@@ -347,18 +355,79 @@ extension JellyfinSession: MusicRepository {
         ], limit: limit) { $0.track(serverID: $1) }.items
     }
 
-    /// Searches every library the user can see. Without a limit, the server returns everything.
+    /// Without a limit, the server returns everything.
+    /// - Parameter isFiltered: Off for what someone chose themselves, such as playlists, and for the pages of single
+    ///   items. Those stay complete.
     private func items<Item>(
-        _ query: [String: String], offset: Int = 0, limit: Int? = nil,
+        _ query: [String: String], offset: Int = 0, limit: Int? = nil, isFiltered: Bool = true,
         transform: (ItemResponse, String) -> Item?
     ) async throws -> Page<Item> {
         var query = query
-        query["userId"] = account.id.userID
         query["recursive"] = "true"
+        return try await list(
+            "Items", query, offset: offset, limit: limit, isFiltered: isFiltered, transform: transform
+        )
+    }
+
+    /// Covers the libraries that are shown, or without a filter every library the user can see.
+    private func list<Item>(
+        _ path: String, _ query: [String: String], offset: Int, limit: Int?, isFiltered: Bool = true,
+        transform: (ItemResponse, String) -> Item?
+    ) async throws -> Page<Item> {
+        let libraries = isFiltered ? filter.shown : nil
+        if let libraries, libraries.count > 1 {
+            let (items, next) = try await merged(path, query, of: libraries, offset: offset, limit: limit)
+            return Page(items: items.compactMap { transform($0, account.id.serverID) }, nextOffset: next)
+        }
+        let response = try await part(path, query, of: libraries?.first, offset: offset, limit: limit)
+        return page(response, offset: offset, transform: transform)
+    }
+
+    /// - Parameter library: Nil for all.
+    private func part(
+        _ path: String, _ query: [String: String], of library: String?, offset: Int, limit: Int?
+    ) async throws -> ItemsResponse {
+        var query = query
+        query["userId"] = account.id.userID
         query["startIndex"] = String(offset)
         query["limit"] = limit.map(String.init)
-        return page(try await http.get("Items", query: query), offset: offset, transform: transform)
+        if let library { query["parentId"] = library }
+        return try await http.get(path, query: query)
     }
+
+    private func merged(
+        _ path: String, _ query: [String: String], of libraries: [String], offset: Int, limit: Int?
+    ) async throws -> (items: [ItemResponse], nextOffset: Int?) {
+        let known = offset == 0 ? LibraryFilter.Cursor(starts: libraries.map { _ in 0 })
+            : filter.cursor(for: .init(path: path, query: query, offset: offset), in: libraries)
+        guard let cursor = known else {
+            // The page before is not known any more. Where this one starts follows from everything before it.
+            let (items, next) = try await merged(path, query, of: libraries, offset: 0, limit: limit.map { offset + $0 })
+            return (Array(items.dropFirst(offset)), next)
+        }
+        var request = query
+        request["fields"] = [query["fields"], "SortName,DateCreated"].compactMap(\.self).joined(separator: ",")
+        let parts = try await withThrowingTaskGroup(of: (Int, LibraryMerge.Part).self) { [request] group in
+            for (index, library) in libraries.enumerated() {
+                group.addTask {
+                    let start = cursor.starts[index]
+                    let response = try await part(path, request, of: library, offset: start, limit: limit)
+                    return (index, .init(items: response.items, start: start, total: response.totalRecordCount))
+                }
+            }
+            var parts: [Int: LibraryMerge.Part] = [:]
+            for try await (index, part) in group { parts[index] = part }
+            return libraries.indices.compactMap { parts[$0] }
+        }
+        let merge = LibraryMerge(parts, query: query, cursor: cursor, limit: limit)
+        guard let next = merge.next else { return (merge.items, nil) }
+        let nextOffset = offset + merge.items.count
+        filter.save(next, for: .init(path: path, query: query, offset: nextOffset), in: libraries)
+        return (merge.items, nextOffset)
+    }
+
+    /// Asks for more where some of it may have to be left out.
+    private func limitBeforeFilter(_ limit: Int) -> Int { filter.shown == nil ? limit : limit * 3 }
 
     private func page<Item>(
         _ response: ItemsResponse, offset: Int, transform: (ItemResponse, String) -> Item?
@@ -374,17 +443,17 @@ extension JellyfinSession: MusicRepository {
 }
 
 extension JellyfinSession: PlaybackSource {
-    public func streamURL(for track: ItemID) -> URL {
+    public func streamURL(for track: ItemID, quality: StreamingQuality) -> URL {
         http.url("Audio/\(track.itemID)/universal", query: [
             "userId": account.id.userID,
             "deviceId": http.identity.deviceID,
             // What iOS plays as is. The server converts everything else, such as Opus and Ogg Vorbis.
             "container": "mp3,aac,m4a|aac,m4a|alac,m4b|aac,flac,wav,aiff",
-            "maxStreamingBitrate": "999999999",
+            "maxStreamingBitrate": String(quality.highestUnconverted ?? 999_999_999),
             "transcodingProtocol": "hls",
             "transcodingContainer": "ts",
             "audioCodec": "aac",
-            "audioBitRate": "256000",
+            "audioBitRate": String(quality.limit ?? 256_000),
             // The system player cannot send an authorization header.
             "ApiKey": http.token ?? "",
         ])
@@ -393,9 +462,16 @@ extension JellyfinSession: PlaybackSource {
     public func similarTracks(to track: ItemID, limit: Int) async throws -> [Track] {
         let response: ItemsResponse = try await http.get("Items/\(track.itemID)/InstantMix", query: [
             "userId": account.id.userID,
-            "limit": String(limit),
+            "limit": String(limitBeforeFilter(limit)),
         ])
-        return response.items.compactMap { $0.track(serverID: account.id.serverID) }
+        let tracks = response.items.compactMap { $0.track(serverID: account.id.serverID) }
+        let albums = Set(tracks.compactMap(\.albumID?.itemID))
+        guard filter.shown != nil, !albums.isEmpty else { return tracks }
+        // This always mixes all libraries. The songs of an album can be listed by library, though.
+        let shown = Set(try await items([
+            "albumIds": albums.sorted().joined(separator: ","), "includeItemTypes": "Audio",
+        ]) { item, _ in item.id }.items)
+        return Array(tracks.filter { shown.contains($0.id.itemID) }.prefix(limit))
     }
 
     public func report(_ report: PlaybackReport) async throws {

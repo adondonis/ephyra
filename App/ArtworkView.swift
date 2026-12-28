@@ -25,6 +25,9 @@ final class ArtworkSource {
     func cachedImage(at url: URL) -> UIImage? { loader.cachedImage(at: url) }
     func image(at url: URL) async -> UIImage? { await loader.image(at: url) }
 
+    var storedBytes: Int { loader.storedBytes }
+    func clear() { loader.clear() }
+
     /// A dark version of the artwork's main color, if the artwork is ready.
     func cachedBackground(for artwork: Artwork) -> Color? {
         if let color = backgrounds[artwork] { return color }

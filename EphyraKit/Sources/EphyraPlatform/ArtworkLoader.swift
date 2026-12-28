@@ -5,18 +5,26 @@ import UIKit
 @MainActor
 public final class ArtworkLoader {
     private let session: URLSession
+    private let files: URLCache
     private let decoded = NSCache<NSURL, UIImage>()
 
     /// `directory` holds the files. The system trims them, oldest first, to stay under the limit.
     public init(directory: URL) {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.urlCache = URLCache(
-            memoryCapacity: 0, diskCapacity: 300_000_000, directory: directory
-        )
+        files = URLCache(memoryCapacity: 0, diskCapacity: 300_000_000, directory: directory)
+        configuration.urlCache = files
         // Every version of an image has its own URL, so a stored copy never goes stale.
         configuration.requestCachePolicy = .returnCacheDataElseLoad
         session = URLSession(configuration: configuration)
         decoded.totalCostLimit = 100_000_000
+    }
+
+    /// How much room the files take up.
+    public var storedBytes: Int { files.currentDiskUsage }
+
+    public func clear() {
+        files.removeAllCachedResponses()
+        decoded.removeAllObjects()
     }
 
     /// The image if it is ready to show at once.

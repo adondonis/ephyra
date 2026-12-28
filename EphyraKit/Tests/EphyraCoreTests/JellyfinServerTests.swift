@@ -346,6 +346,82 @@ struct JellyfinServerTests {
             == ["Zulu", "Mike", "Yankee", "Bravo"])
     }
 
+    // MARK: Libraries
+
+    /// The only account that can see the second library.
+    private func erin() async throws -> (session: JellyfinSession, music: ItemID, more: ItemID) {
+        let session = try await session("erin")
+        let libraries = try await session.musicLibraries()
+        #expect(libraries.map(\.name).sorted() == ["More", "Music"])
+        return (
+            session, try #require(libraries.first { $0.name == "Music" }).id,
+            try #require(libraries.first { $0.name == "More" }).id
+        )
+    }
+
+    @Test func otherAccountsSeeOneMusicLibrary() async throws {
+        #expect(try await session().musicLibraries().map(\.name) == ["Music"])
+    }
+
+    @Test func hiddenLibrariesAreLeftOut() async throws {
+        let (session, _, more) = try await erin()
+        let double = try #require(try await session.search("Double", limit: 1).albums.first)
+        session.showOnly([more])
+        #expect(try await session.tracks(offset: 0, limit: 10).items.map(\.title) == ["apple", "Hotel", "India"])
+        let artists = try await session.artists(offset: 0, limit: 10).items
+        #expect(artists.map(\.name) == ["Alpha", "Delta"])
+        #expect(try await session.genres(offset: 0, limit: 10).items.map(\.name) == ["Jazz", "Rock"])
+        #expect(try await session.albums(byArtist: artists[0].id, offset: 0, limit: 10).items.map(\.title) == ["Second"])
+        #expect(try await session.tracks(byArtist: artists[0].id, offset: 0, limit: 10).items.map(\.title) == ["India"])
+        #expect(try await session.similarArtists(to: artists[0].id, limit: 10).map(\.name) == ["Delta"])
+        #expect(try await session.search("o", limit: 10).tracks.map(\.title) == ["Hotel"])
+        #expect(try await Set(session.recentlyAddedAlbums(limit: 10).map(\.title)) == ["Second", "Third", "Fourth"])
+        let india = try #require(try await session.tracks(byArtist: artists[0].id, offset: 0, limit: 1).items.first)
+        let similar = try await session.similarTracks(to: india.id, limit: 25).map(\.title)
+        #expect(!similar.isEmpty && Set(similar).isSubset(of: ["apple", "Hotel", "India"]))
+        // What is asked for by its ID stays.
+        #expect(try await session.tracks(inAlbum: double.id).count == 4)
+        #expect(try await session.albums([double.id]) == [double])
+    }
+
+    /// The server lists all libraries in one go by itself, so putting them together has to give the same.
+    @Test func severalLibrariesMakeOneList() async throws {
+        let (session, music, more) = try await erin()
+        func all<Item: Equatable>(_ page: (Int, Int) async throws -> Page<Item>) async throws -> [Item] {
+            var items: [Item] = [], offset: Int? = 0
+            while let start = offset {
+                let next = try await page(start, 3)
+                #expect(next.items.count == 3 || next.nextOffset == nil)
+                items += next.items
+                offset = next.nextOffset
+            }
+            return items
+        }
+        let artist = try #require(try await session.artists(offset: 0, limit: 1).items.first).id
+        let jazz = try #require(try await session.genres(offset: 0, limit: 10).items.first { $0.name == "Jazz" }).id
+        func lists() async throws -> [[String]] {
+            [
+                try await all(session.tracks(offset:limit:)).map(\.title),
+                try await all(session.albums(offset:limit:)).map(\.title),
+                try await all(session.artists(offset:limit:)).map(\.name),
+                try await all(session.genres(offset:limit:)).map(\.name),
+                try await all { try await session.albums(inGenre: jazz, offset: $0, limit: $1) }.map(\.title),
+                try await all { try await session.tracks(byArtist: artist, offset: $0, limit: $1) }.map(\.title),
+                try await session.recentlyAddedAlbums(limit: 100).map(\.title).sorted(),
+            ]
+        }
+        let expected = try await lists()
+        #expect(expected[0].count == 11 && expected[2] == ["Alpha", "Beta", "Delta", "Gamma"])
+        session.showOnly([music, more])
+        #expect(try await lists() == expected)
+        // A page whose start is not known yet.
+        session.showOnly([more, music])
+        let page = try await session.tracks(offset: 4, limit: 3)
+        #expect(page.items.map(\.title) == Array(expected[0][4..<7]))
+        #expect(page.nextOffset == 7)
+        #expect(try await session.search("alpha", limit: 10).artists.count == 1)
+    }
+
     // MARK: Playback
 
     private func track(_ title: String, in session: JellyfinSession) async throws -> Track {
@@ -363,7 +439,7 @@ struct JellyfinServerTests {
         let details = try await session.details(ofTrack: solo)
         let beta = try #require(try await session.artists(offset: 1, limit: 1).items.first)
         #expect(details == TrackDetails(
-            bitrate: 64_000, hasLyrics: true, isFavorite: true, artist: Artist(id: beta.id, name: "Beta")
+            bitrate: 64_000, fileBitrate: details.fileBitrate, hasLyrics: true, isFavorite: true, artist: Artist(id: beta.id, name: "Beta")
         ))
         #expect(try await session.lyrics(for: solo)
             == [LyricLine(text: "First line", start: 0.5), LyricLine(text: "Second line", start: 1)])
@@ -401,16 +477,27 @@ struct JellyfinServerTests {
     /// One test, because the server can fail when its very first streams start at the same moment.
     @Test func streamsPlayableFilesAndConvertsOthers() async throws {
         let session = try await session()
-        var request = URLRequest(url: session.streamURL(for: try await track("Zulu", in: session).id))
+        let zulu = try await track("Zulu", in: session).id, oscar = try await track("Oscar", in: session).id
+        var request = URLRequest(url: session.streamURL(for: zulu, quality: .original))
         request.setValue("bytes=0-3", forHTTPHeaderField: "Range")
         let (flac, flacResponse) = try await URLSession.shared.data(for: request)
         #expect((flacResponse as? HTTPURLResponse)?.statusCode == 206) // so seeking works
         #expect(String(decoding: flac, as: UTF8.self) == "fLaC")
 
-        let opus = session.streamURL(for: try await track("Oscar", in: session).id)
-        let (playlist, playlistResponse) = try await URLSession.shared.data(from: opus)
+        let (playlist, playlistResponse) = try await URLSession.shared.data(
+            from: session.streamURL(for: oscar, quality: .original)
+        )
         #expect(playlistResponse.mimeType == "application/vnd.apple.mpegurl")
         #expect(String(decoding: playlist, as: UTF8.self).contains("mp4a.40.2"))
+
+        // The file has about 150 kbps. The app has to come to the same conclusions as the server.
+        let details = try await session.details(ofTrack: zulu)
+        #expect(!StreamingQuality.kbps320.converts(details) && StreamingQuality.kbps128.converts(details))
+        #expect(StreamingQuality.original.converts(try await session.details(ofTrack: oscar)))
+        let (_, whole) = try await URLSession.shared.data(from: session.streamURL(for: zulu, quality: .kbps320))
+        #expect(whole.mimeType == "audio/flac")
+        let (limited, _) = try await URLSession.shared.data(from: session.streamURL(for: zulu, quality: .kbps128))
+        #expect(String(decoding: limited, as: UTF8.self).contains("BANDWIDTH=128000"))
     }
 
     /// What the server's dashboard shows for this account.

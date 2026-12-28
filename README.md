@@ -17,16 +17,24 @@ A Jellyfin music client for iPhone and iPad (iOS 26+).
 - Lyrics from the server, Better Lyrics, lrc.red, LRCLIB or NetEase, whichever is richest, with word timing, different singers, background vocals and dots during a silence
 - Full player with audio quality, favorites, AirPlay and volume, and a menu to add a song to a playlist or start a station from it
 - The last loaded Home stays available offline
+- Settings:
+  - which of an account's music libraries to show
+  - a quality limit each for Wi-Fi and cellular, or no music over cellular at all
+  - autoplay from the start, volume leveling with the levels that Jellyfin measures, and a sleep timer
+  - which lyrics services to ask, if any, and whether to ask them only for songs without lyrics on the server
+  - theme, accent color, blurred lyrics and the sections of Home
+  - clearing saved artwork and recent searches, and pausing the reports that the server counts plays with
 
 **Planned**
 
 - Offline downloads (the Downloads tab is empty until then)
+- Equalizer, gapless playback and crossfade
 
 ## Lyrics services
 
 While the full player is open, looking for lyrics sends each song's title, artist, album and length to [Better Lyrics](https://betterlyrics.org),
 [lrc.red](https://lrc.red), [LRCLIB](https://lrclib.net) and [NetEase Cloud Music](https://music.163.com), with the
-name of the app and a link to this repository, but nothing about the user or their server. `EPHYRA_TEST_LYRICS=1 swift test --package-path EphyraKit` checks that they still work.
+name of the app and a link to this repository, but nothing about the user or their server. The settings can turn off each service, or all of them. `EPHYRA_TEST_LYRICS=1 swift test --package-path EphyraKit` checks that they still work.
 
 ## Layout
 

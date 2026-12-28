@@ -6,6 +6,7 @@ struct HomeView: View {
     private let onUnauthorized: () -> Void
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(AppSettings.self) private var settings
     @Binding private var path: NavigationPath
     @State private var home: HomeModel
 
@@ -17,12 +18,16 @@ struct HomeView: View {
         self.onUnauthorized = onUnauthorized
         _path = path
         _home = State(initialValue: HomeModel(
-            repository: repository, cacheFile: cacheDirectory.appending(path: "home.json")
+            repository: repository, cacheFile: Self.cacheFile(in: cacheDirectory)
         ))
     }
 
+    static func cacheFile(in directory: URL) -> URL { directory.appending(path: "home.json") }
+
+    private func refresh() async { await home.refresh(settings.homeSections) }
+
     private var shelves: [(section: HomeSection, shelf: Shelf)] {
-        HomeSection.allCases.map { ($0, home[$0]) }
+        settings.homeSections.map { ($0, home[$0]) }
     }
 
     /// Set when nothing at all could be loaded.
@@ -63,16 +68,18 @@ struct HomeView: View {
             .navigationTitle("Home")
             // On one line with the account button.
             .toolbarTitleDisplayMode(.inlineLarge)
-            .toolbar { AccountsToolbar() }
+            .toolbar { SettingsToolbar() }
             .musicDestinations(repository: repository)
-            .refreshable { await home.refresh() }
+            .refreshable { await refresh() }
         }
         // Refreshes on launch and whenever the app comes back to the front.
         .task(id: scenePhase) {
             if scenePhase == .active {
-                await home.refresh()
+                await refresh()
             }
         }
+        // Loads a section that was just turned on.
+        .onChange(of: settings.homeSections) { Task { await refresh() } }
         .onChange(of: home.isUnauthorized) { _, isUnauthorized in
             if isUnauthorized { onUnauthorized() }
         }
@@ -85,7 +92,7 @@ struct HomeView: View {
             } description: {
                 Text(message)
             } actions: {
-                Button("Try Again") { Task { await home.refresh() } }
+                Button("Try Again") { Task { await refresh() } }
             }
         } else if shelves.allSatisfy({ $0.shelf.items?.isEmpty == true }) {
             ContentUnavailableView(

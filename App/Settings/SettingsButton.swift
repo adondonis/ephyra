@@ -1,22 +1,23 @@
 import EphyraCore
 import SwiftUI
 
-/// The button for the account list, in the top corner.
-struct AccountsToolbar: ToolbarContent {
+/// The button for the settings, in the top corner.
+struct SettingsToolbar: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            AccountsButton()
+            SettingsButton()
         }
         // The picture is the button's whole shape.
         .sharedBackgroundVisibility(.hidden)
     }
 }
 
-/// Opens the account list. Shows the profile picture, or the user's initial without one.
-private struct AccountsButton: View {
+/// Opens the settings. Shows the profile picture, or the user's initial without one.
+private struct SettingsButton: View {
     @Environment(AccountManager.self) private var accounts
     /// Missing while signed out.
     @Environment(ArtworkSource.self) private var images: ArtworkSource?
+    @Environment(MusicLibraries.self) private var libraries: MusicLibraries?
     @State private var isPresented = false
     @State private var loaded: UIImage?
 
@@ -43,14 +44,17 @@ private struct AccountsButton: View {
             .contentShape(.circle)
         }
         .buttonStyle(PressableStyle(scale: 0.9))
-        .accessibilityLabel("Accounts")
+        .accessibilityLabel("Settings")
         .task(id: url) {
             guard let url else { return loaded = nil }
             // Keeps the old picture until the new one is there.
             if let image = await images?.image(at: url), !Task.isCancelled { loaded = image }
         }
         .sheet(isPresented: $isPresented) {
-            AccountsView()
+            // Not earlier, because loading the pages again closes the settings.
+            libraries?.applyChanges()
+        } content: {
+            SettingsView()
         }
     }
 }

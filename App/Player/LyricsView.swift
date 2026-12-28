@@ -8,6 +8,7 @@ struct LyricsView: View {
     var isLarge = false
 
     @Environment(Player.self) private var player
+    @Environment(AppSettings.self) private var settings
     @ScaledMetric(relativeTo: .largeTitle) private var largeSize: CGFloat = 44
     /// The line that started last.
     @State private var current: Int?
@@ -138,7 +139,7 @@ struct LyricsView: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .blur(radius: isBrowsing ? 0 : min(CGFloat(distance) * 1.5, 5))
+        .blur(radius: isBrowsing || !settings.blursLyrics ? 0 : min(CGFloat(distance) * 1.5, 5))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(lyrics.isTimed && isActive ? .isSelected : [])
     }

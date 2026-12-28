@@ -72,7 +72,7 @@ struct LibraryView: View {
             .scrollingMovesTabBar()
             .navigationTitle("Library")
             .toolbarTitleDisplayMode(.inlineLarge)
-            .toolbar { AccountsToolbar() }
+            .toolbar { SettingsToolbar() }
             .musicDestinations(repository: repository)
             .task { await pins.refresh(from: repository) }
             .refreshable {

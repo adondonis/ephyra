@@ -10,7 +10,7 @@ struct DownloadsView: View {
             )
             .navigationTitle("Downloads")
             .toolbarTitleDisplayMode(.inlineLarge)
-            .toolbar { AccountsToolbar() }
+            .toolbar { SettingsToolbar() }
         }
     }
 }

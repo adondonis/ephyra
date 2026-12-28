@@ -1,3 +1,4 @@
+import EphyraCore
 import SwiftUI
 
 extension View {
@@ -8,6 +9,7 @@ extension View {
 private struct DetailBackground: ViewModifier {
     let color: Color?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(AppSettings.self) private var settings
 
     func body(content: Content) -> some View {
         content
@@ -15,7 +17,7 @@ private struct DetailBackground: ViewModifier {
             // The background is always dark, so the page is too. The app's tint could be hard to see on it.
             .environment(\.colorScheme, color == nil ? colorScheme : .dark)
             .toolbarColorScheme(color == nil ? nil : .dark, for: .navigationBar)
-            .tint(color == nil ? nil : .white)
+            .tint(color == nil ? settings.accent.color : .white)
     }
 }
 

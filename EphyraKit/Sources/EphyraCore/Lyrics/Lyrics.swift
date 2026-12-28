@@ -37,6 +37,9 @@ public struct Lyrics: Hashable, Sendable {
 public enum LyricsSource: Int, CaseIterable, Sendable {
     case jellyfin, betterLyrics, lrcRed, lrclib, netEase
 
+    /// All but the user's own server.
+    public static let online = allCases.filter { $0 != .jellyfin }
+
     public var name: String {
         switch self {
         case .jellyfin: "Jellyfin"

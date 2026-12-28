@@ -39,7 +39,7 @@ struct SearchView: View {
             .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Search")
             .toolbarTitleDisplayMode(.inlineLarge)
-            .toolbar { AccountsToolbar() }
+            .toolbar { SettingsToolbar() }
             .searchable(
                 text: $text, placement: .navigationBarDrawer(displayMode: .always),
                 prompt: "Artists, Songs, & More"

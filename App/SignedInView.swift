@@ -12,6 +12,7 @@ struct SignedInView: View {
     }
 
     private let repository: any Repository
+    private let settings: AppSettings
     private let cacheDirectory: URL
     private let onUnauthorized: () -> Void
 
@@ -22,6 +23,7 @@ struct SignedInView: View {
     @State private var controls: SystemControls
     @State private var recentSearches: RecentSearches
     @State private var pins: Pins
+    @State private var libraries: MusicLibraries
     @State private var transition = PlayerTransition()
     @State private var tabBar = TabBarState()
     @State private var tab = AppTab.home
@@ -33,10 +35,11 @@ struct SignedInView: View {
 
     /// - Parameter findsLyricsOnline: Whether to look for lyrics beyond the server.
     init(
-        repository: any Repository, cacheDirectory: URL, dataDirectory: URL, findsLyricsOnline: Bool = true,
-        onUnauthorized: @escaping () -> Void
+        repository: any Repository, settings: AppSettings, cacheDirectory: URL, dataDirectory: URL,
+        findsLyricsOnline: Bool = true, onUnauthorized: @escaping () -> Void
     ) {
         self.repository = repository
+        self.settings = settings
         self.cacheDirectory = cacheDirectory
         self.onUnauthorized = onUnauthorized
         let artwork = ArtworkSource(
@@ -44,14 +47,21 @@ struct SignedInView: View {
         )
         _artwork = State(initialValue: artwork)
         _lyrics = State(initialValue: SongLyrics(
-            finder: LyricsFinder(repository: repository, isOnline: findsLyricsOnline)
+            finder: LyricsFinder(repository: repository, isOnline: findsLyricsOnline, settings: settings)
         ))
-        let player = Player(engine: AVPlayerEngine(), source: repository)
+        let network = NetworkMonitor()
+        let player = Player(
+            engine: AVPlayerEngine(), source: repository, settings: settings, isCellular: { network.isCellular }
+        )
         _player = State(initialValue: player)
         let favorites = Favorites(repository: repository, player: player)
         _favorites = State(initialValue: favorites)
         _recentSearches = State(initialValue: RecentSearches(file: cacheDirectory.appending(path: "searches.json")))
         _pins = State(initialValue: Pins(file: dataDirectory.appending(path: "pins.json")))
+        _libraries = State(initialValue: MusicLibraries(
+            repository: repository, file: dataDirectory.appending(path: "libraries.json"),
+            homeCache: HomeView.cacheFile(in: cacheDirectory)
+        ))
         _controls = State(initialValue: SystemControls(
             artworkImage: { await artwork.image(for: $0, pixels: 1000) },
             isFavorite: favorites.contains, setFavorite: { favorites.set($0, for: $1) }
@@ -78,10 +88,12 @@ struct SignedInView: View {
                     repository: repository, cacheDirectory: cacheDirectory, path: path(for: .home),
                     onUnauthorized: onUnauthorized
                 )
+                .id(libraries.revision)
                 .background { TabBarFinder(state: tabBar) }
             }
             Tab("Library", systemImage: symbol("music.note.square.stack.fill", or: "square.stack.fill"), value: AppTab.library) {
                 LibraryView(repository: repository, path: path(for: .library))
+                    .id(libraries.revision)
             }
             Tab("Downloads", systemImage: "arrow.down.circle.fill", value: AppTab.downloads) {
                 DownloadsView()
@@ -89,6 +101,7 @@ struct SignedInView: View {
             // The role keeps it on screen while the bar is minimized.
             Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
                 SearchView(repository: repository, recent: recentSearches, path: path(for: .search))
+                    .id(libraries.revision)
             }
         }
         .tabBarMinimizeBehavior(tabBar.minimizeBehavior)
@@ -116,6 +129,9 @@ struct SignedInView: View {
             tabBar.reduceMotion = reduceMotion
         }
         .onChange(of: player.current != nil, initial: true) { tabBar.hasPlayer = $1 }
+        .onChange(of: settings.autoplay) { player.setAutoplay($1) }
+        .onChange(of: settings.levelsVolume) { player.applySettings() }
+        .onChange(of: settings.reportsPlays) { player.applySettings() }
         .onChange(of: tab) { tabBar.scrolled(down: false) }
         .environment(transition)
         .environment(tabBar)
@@ -123,11 +139,16 @@ struct SignedInView: View {
         .environment(player)
         .environment(favorites)
         .environment(pins)
+        .environment(libraries)
+        .environment(recentSearches)
         .environment(\.openPage, open)
         .environment(\.addToPlaylist) { playlistRequest = PlaylistRequest(id: $0) }
         .environment(\.signInExpired, onUnauthorized)
         .task(id: scenePhase) {
-            if scenePhase == .active { await accounts.refreshProfileImage() }
+            guard scenePhase == .active else { return }
+            async let refreshedImage: Void = accounts.refreshProfileImage()
+            await libraries.refresh()
+            await refreshedImage
         }
         .onAppear { controls.connect(to: player) }
         // Switching accounts or signing out removes this view.

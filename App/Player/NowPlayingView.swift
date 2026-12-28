@@ -132,7 +132,7 @@ struct NowPlayingView: View {
                         .frame(maxHeight: .infinity)
                     VStack(spacing: 16) {
                         titleRow(isLarge: true)
-                        PositionSlider(bitrate: details?.bitrate)
+                        PositionSlider(bitrate: details.flatMap(player.bitrate))
                     }
                     .fadesInWithPlayer()
                     HStack(spacing: 0) {
@@ -375,7 +375,7 @@ struct NowPlayingView: View {
 
     private var controls: some View {
         VStack(spacing: verticalSizeClass == .compact ? 12 : 28) {
-            PositionSlider(bitrate: details?.bitrate)
+            PositionSlider(bitrate: details.flatMap(player.bitrate))
             transportButtons
             if verticalSizeClass != .compact { volume }
             HStack {

@@ -239,6 +239,38 @@ struct LyricsFinderTests {
         #expect(try await find(server: [], service(.lrclib, [])).isEmpty)
     }
 
+    @MainActor @Test func settingsChooseTheServices() async throws {
+        let settings = AppSettings()
+        let repository = FakeRepository(lyrics: [Self.line])
+        let services = [service(.betterLyrics, Self.rich), service(.lrclib, [Self.word])]
+        func finder(_ repository: FakeRepository) -> LyricsFinder {
+            LyricsFinder(
+                repository: repository, services: services, fetch: { _ in nil }, patience: .seconds(5),
+                settings: settings
+            )
+        }
+        let track = Track(
+            id: ItemID(serverID: "s", itemID: "1"), title: "T", artist: "A", duration: .seconds(60), isFavorite: false,
+            playCount: 0
+        )
+        func sources(_ finder: LyricsFinder) async throws -> [LyricsSource] {
+            var sources: [LyricsSource] = []
+            for try await lyrics in finder.lyrics(for: track) { sources.append(lyrics.source) }
+            return sources
+        }
+        let known = finder(repository), unknown = finder(FakeRepository())
+        #expect(try await sources(known) == [.betterLyrics])
+        // A change also counts for songs that were looked up before.
+        settings.disabledLyricsServices = [.betterLyrics]
+        #expect(try await sources(known) == [.lrclib])
+        settings.prefersServerLyrics = true
+        #expect(try await sources(known) == [.jellyfin])
+        #expect(try await sources(unknown) == [.lrclib])
+        settings.usesOnlineLyrics = false
+        #expect(try await sources(known) == [.jellyfin])
+        #expect(try await sources(unknown).isEmpty)
+    }
+
     /// Asks the real services. Run with `EPHYRA_TEST_LYRICS=1`.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["EPHYRA_TEST_LYRICS"] != nil), arguments: LyricsService.all)
     func servicesStillWork(service: LyricsService) async throws {
@@ -263,7 +295,7 @@ struct LyricsFinderTests {
             albumTitle: "BULLY - DELUXE", albumArtist: "Kanye West", duration: .seconds(169), isFavorite: false,
             playCount: 0
         )
-        let finder = LyricsFinder(repository: FakeRepository(lyrics: [Self.line]), isOnline: true)
+        let finder = LyricsFinder(repository: FakeRepository(lyrics: [Self.line]), isOnline: true, settings: AppSettings())
         var best: Lyrics?
         for try await lyrics in finder.lyrics(for: track) { best = lyrics }
         let lyrics = try #require(best)

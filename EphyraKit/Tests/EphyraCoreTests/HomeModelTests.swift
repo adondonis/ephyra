@@ -35,6 +35,13 @@ final class FakeRepository: MusicRepository {
         if failing.withLock({ $0.contains(section) }) { throw failure }
     }
 
+    let libraries = Mutex<[MusicLibrary]?>([])
+    let shown = Mutex<[ItemID]?>(nil)
+    func musicLibraries() async throws -> [MusicLibrary] {
+        guard let libraries = libraries.withLock({ $0 }) else { throw failure }
+        return libraries
+    }
+    func showOnly(_ libraries: [ItemID]?) { shown.withLock { $0 = libraries } }
     func recentlyPlayedTracks(limit: Int) async throws -> [Track] {
         try check(.recentlyPlayed)
         return [track("1", album: "B"), track("2", album: "A"), track("3", album: "B")]

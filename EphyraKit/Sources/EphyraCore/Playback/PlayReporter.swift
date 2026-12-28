@@ -9,6 +9,9 @@ final class PlayReporter {
     private enum Stage { case waiting, started, played }
 
     private let source: any PlaybackSource
+    private let settings: AppSettings
+    /// Whether reporting was on when the track began. Otherwise all of that play stays private.
+    private var isPublic = true
     private var track: ItemID?
     private var duration: TimeInterval = 0
     private var sessionID = ""
@@ -34,8 +37,9 @@ final class PlayReporter {
     /// The server gives up on a player that is silent for five minutes.
     private static let longestSilence: TimeInterval = 240
 
-    init(source: any PlaybackSource) {
+    init(source: any PlaybackSource, settings: AppSettings) {
         self.source = source
+        self.settings = settings
     }
 
     private var playedThreshold: TimeInterval {
@@ -45,6 +49,7 @@ final class PlayReporter {
     /// A new play of a track. Nothing is sent until some of it was heard.
     func begin(_ track: Track) {
         self.track = track.id
+        isPublic = settings.reportsPlays
         duration = track.duration.map { $0 / .seconds(1) } ?? 0
         lastPosition = 0
         wasHeard = false
@@ -118,7 +123,7 @@ final class PlayReporter {
     }
 
     private func send(_ event: PlaybackEvent, at position: TimeInterval, isPaused: Bool) {
-        guard let track else { return }
+        guard let track, isPublic, settings.reportsPlays else { return }
         shown = (track, sessionID)
         lastReportedPosition = position
         enqueue(PlaybackReport(

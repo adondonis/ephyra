@@ -3,12 +3,14 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AccountManager.self) private var accounts
+    @Environment(AppSettings.self) private var settings
 
     var body: some View {
         #if DEBUG
         if DemoRepository.isEnabled {
             SignedInView(
-                repository: DemoRepository(), cacheDirectory: .temporaryDirectory.appending(path: "Demo"),
+                repository: DemoRepository(), settings: settings,
+                cacheDirectory: .temporaryDirectory.appending(path: "Demo"),
                 dataDirectory: .temporaryDirectory.appending(path: "DemoData"),
                 findsLyricsOnline: false
             ) {}
@@ -31,7 +33,8 @@ struct RootView: View {
         if let session = accounts.session {
             // A new identity per account, so nothing from the previous one stays on screen.
             SignedInView(
-                repository: session, cacheDirectory: accounts.cacheDirectory(for: session.account.id),
+                repository: session, settings: settings,
+                cacheDirectory: accounts.cacheDirectory(for: session.account.id),
                 dataDirectory: accounts.dataDirectory(for: session.account.id)
             ) {
                 accounts.sessionExpired(session)
@@ -40,7 +43,7 @@ struct RootView: View {
         } else if let account = accounts.activeAccount {
             NavigationStack {
                 SignInView(server: account.server, serverName: account.server.displayName, username: account.username)
-                    .toolbar { AccountsToolbar() }
+                    .toolbar { SettingsToolbar() }
             }
             .id(account.id)
         } else {

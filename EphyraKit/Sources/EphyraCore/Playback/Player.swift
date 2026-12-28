@@ -8,6 +8,17 @@ public protocol NowPlayingDisplay: AnyObject {
     func update(from player: Player)
 }
 
+public enum PlaybackError: Error {
+    /// The device is on a cellular network, which the settings do not allow for music.
+    case cellularIsOff
+}
+
+/// When playback pauses by itself.
+public enum SleepTimer: Equatable, Sendable {
+    case at(Date)
+    case endOfSong
+}
+
 /// Plays a queue of tracks and reports each play to the server.
 @MainActor @Observable
 public final class Player {
@@ -30,13 +41,23 @@ public final class Player {
     public private(set) var history: [Heard] = []
 
     /// Whether similar music follows once the queue ends. Cannot be combined with repeating.
-    public private(set) var isAutoplayOn = false
+    public private(set) var isAutoplayOn: Bool
+
+    public private(set) var sleepTimer: SleepTimer?
+
+    /// What the current track was loaded with.
+    private var quality = StreamingQuality.original
+    /// What the server converts the current track to. Nil if it does not, or while that is not known.
+    private var convertedBitrate: Int?
 
     @ObservationIgnored public weak var display: (any NowPlayingDisplay)?
 
     private let engine: any AudioEngine
     private let source: any PlaybackSource
     private let reporter: PlayReporter
+    private let settings: AppSettings
+    private let isCellular: @MainActor () -> Bool
+    @ObservationIgnored private var sleeping: Task<Void, Never>?
     /// Whether the engine has the current track loaded.
     @ObservationIgnored private var isLoaded = false
     /// The track that the reporter knows about.
@@ -50,10 +71,17 @@ public final class Player {
     private static let similarReserve = 5
     static let historyLimit = 100
 
-    public init(engine: any AudioEngine, source: any PlaybackSource) {
+    /// - Parameter isCellular: Whether the device is on a cellular network right now.
+    public init(
+        engine: any AudioEngine, source: any PlaybackSource, settings: AppSettings = AppSettings(),
+        isCellular: @escaping @MainActor () -> Bool = { false }
+    ) {
         self.engine = engine
         self.source = source
-        reporter = PlayReporter(source: source)
+        self.settings = settings
+        self.isCellular = isCellular
+        isAutoplayOn = settings.autoplay
+        reporter = PlayReporter(source: source, settings: settings)
         engine.onEvent = { [weak self] in self?.handle($0) }
     }
 
@@ -67,6 +95,17 @@ public final class Player {
     /// Like `position`, but up to date at every moment. Does not tell when it changes.
     public var exactPosition: TimeInterval {
         isLoaded ? engine.exactPosition ?? position : position
+    }
+
+    /// The bitrate that the current track really plays at. Nil while that is not known.
+    public func bitrate(of details: TrackDetails) -> Int? {
+        convertedBitrate ?? (quality.converts(details) ? nil : details.bitrate)
+    }
+
+    /// Call after a change of the settings for volume or reports. The quality only changes with the next track.
+    public func applySettings() {
+        if let current { engine.volume = volume(for: current) }
+        if !settings.reportsPlays { reporter.end() }
     }
 
     // MARK: Controls
@@ -101,6 +140,8 @@ public final class Player {
 
     public func resume() {
         guard queue != nil, !isPlaying else { return }
+        // It may have run out while the app was suspended. Playing now is a choice to go on.
+        if case .at(let date) = sleepTimer, date <= .now { cancelSleepTimer() }
         guard isLoaded else { return startCurrent(at: position, isRetry: failure != nil) }
         do {
             failure = nil
@@ -179,6 +220,28 @@ public final class Player {
         display?.update(from: self)
     }
 
+    public func sleep(after duration: Duration) {
+        cancelSleepTimer()
+        sleepTimer = .at(.now + duration / .seconds(1))
+        sleeping = Task {
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled else { return }
+            cancelSleepTimer()
+            pause()
+        }
+    }
+
+    public func sleepAtEndOfSong() {
+        cancelSleepTimer()
+        sleepTimer = .endOfSong
+    }
+
+    public func cancelSleepTimer() {
+        sleeping?.cancel()
+        sleeping = nil
+        sleepTimer = nil
+    }
+
     /// Puts tracks right after the current one, or plays them if there is none.
     public func playNext(_ tracks: [Track]) {
         guard queue != nil else { return play(tracks) }
@@ -228,6 +291,7 @@ public final class Player {
         unload()
         cancelFindingSimilar()
         cancelLoadingRest()
+        cancelSleepTimer()
         queue = nil
         history = []
         begun = nil
@@ -261,8 +325,15 @@ public final class Player {
             begun = track
             reporter.begin(track)
         }
-        engine.load(source.streamURL(for: track.id), at: position)
         do {
+            let isCellular = isCellular()
+            if isCellular, !settings.allowsCellular { throw PlaybackError.cellularIsOff }
+            quality = isCellular ? settings.cellularQuality : settings.wifiQuality
+            convertedBitrate = nil
+            engine.volume = volume(for: track)
+            engine.load(
+                source.streamURL(for: track.id, quality: quality), at: position, allowsCellular: settings.allowsCellular
+            )
             try engine.play()
             isPlaying = true
             if isRetry { reporter.progress(at: position, isPaused: false) }
@@ -272,6 +343,12 @@ public final class Player {
         }
         loadRest()
         findSimilar()
+    }
+
+    /// Only makes loud songs quieter, because making quiet ones louder could distort them.
+    private func volume(for track: Track) -> Float {
+        guard settings.levelsVolume, let gain = track.volumeGain else { return 1 }
+        return Float(min(pow(10, gain / 20), 1))
     }
 
     /// Moves the last track to the history, once another one takes its place.
@@ -355,17 +432,23 @@ public final class Player {
             syncPlaying()
         case .finished:
             finishCurrent()
+        case .converted(let bitrate):
+            convertedBitrate = bitrate
         case .failed(let error):
-            fail(error)
+            // After losing Wi-Fi, the rest of the track may not load over cellular.
+            fail(!settings.allowsCellular && isCellular() ? PlaybackError.cellularIsOff : error)
         }
     }
 
     private func finishCurrent() {
         reporter.finish()
-        if queue?.repeatMode == .one || queue?.moveToNext() == true {
+        let hasNext = queue?.repeatMode == .one || queue?.moveToNext() == true
+        let sleeps = sleepTimer == .endOfSong
+        if sleeps { cancelSleepTimer() }
+        if hasNext, !sleeps {
             startCurrent()
         } else {
-            // Stay on the last track, ready to play it again.
+            // Ready to play the next track, or the last one again if there is none.
             unload()
             position = 0
             isPlaying = false

@@ -52,6 +52,10 @@ struct DemoRepository: MusicRepository, PlaybackSource {
         }
     }
 
+    func musicLibraries() async throws -> [MusicLibrary] {
+        ["Music", "Live Recordings"].map { MusicLibrary(id: id($0), name: $0) }
+    }
+    func showOnly(_ libraries: [ItemID]?) {}
     func recentlyPlayedTracks(limit: Int) async throws -> [Track] { allTracks }
     func mostPlayedTracks(limit: Int) async throws -> [Track] { allTracks.reversed() }
     func recentlyAddedAlbums(limit: Int) async throws -> [Album] { allAlbums.reversed() }
@@ -137,7 +141,7 @@ struct DemoRepository: MusicRepository, PlaybackSource {
     func report(_ report: PlaybackReport) async throws {}
 
     /// Five minutes of silence.
-    func streamURL(for track: ItemID) -> URL {
+    func streamURL(for track: ItemID, quality: StreamingQuality) -> URL {
         let url = URL.temporaryDirectory.appending(path: "silence.wav")
         guard !FileManager.default.fileExists(atPath: url.path) else { return url }
         let sampleRate: UInt32 = 8_000

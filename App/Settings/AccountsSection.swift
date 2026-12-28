@@ -1,31 +1,20 @@
 import EphyraCore
 import SwiftUI
 
-struct AccountsView: View {
+/// Switches between accounts, adds more and signs out.
+struct AccountsSection: View {
+    let dismiss: () -> Void
+
     @Environment(AccountManager.self) private var accounts
-    @Environment(\.dismiss) private var dismiss
     @State private var signingOut: Account?
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ForEach(accounts.accounts) { account in
-                        row(for: account)
-                    }
-                }
-                Section {
-                    NavigationLink("Add Account") {
-                        ServerAddressView { dismiss() }
-                    }
-                }
+        Section("Accounts") {
+            ForEach(accounts.accounts) { account in
+                row(for: account)
             }
-            .navigationTitle("Accounts")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", systemImage: "checkmark") { dismiss() }
-                }
+            NavigationLink("Add Account") {
+                ServerAddressView { dismiss() }
             }
         }
     }

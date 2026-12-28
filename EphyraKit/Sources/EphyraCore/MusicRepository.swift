@@ -2,6 +2,10 @@ import Foundation
 
 /// Where views get their music. Downloads can later provide a second implementation.
 public protocol MusicRepository: Sendable {
+    func musicLibraries() async throws -> [MusicLibrary]
+    /// Leaves the music of other libraries out of lists, searches and similar music, but not out of playlists or
+    /// anything that is asked for by its ID. Nil shows all.
+    func showOnly(_ libraries: [ItemID]?)
     /// Most recently played first. Albums have no play history of their own on the server.
     func recentlyPlayedTracks(limit: Int) async throws -> [Track]
     /// Highest play count first.

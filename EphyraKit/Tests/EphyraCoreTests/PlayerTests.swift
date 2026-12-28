@@ -11,8 +11,9 @@ final class FakeEngine: AudioEngine {
     var loaded: [String] = []
     var startPosition: TimeInterval = 0
     var playError: (any Error)?
+    var volume: Float = 1
 
-    func load(_ url: URL, at position: TimeInterval) {
+    func load(_ url: URL, at position: TimeInterval, allowsCellular: Bool) {
         loaded.append(url.lastPathComponent)
         startPosition = position
     }
@@ -28,7 +29,11 @@ final class FakeEngine: AudioEngine {
 private final class FakeSource: PlaybackSource {
     let log = Mutex<[String]>([])
     let hasSimilar = Mutex(true)
-    func streamURL(for track: ItemID) -> URL { URL(string: "https://example.com/\(track.itemID)")! }
+    let qualities = Mutex<[StreamingQuality]>([])
+    func streamURL(for track: ItemID, quality: StreamingQuality) -> URL {
+        qualities.withLock { $0.append(quality) }
+        return URL(string: "https://example.com/\(track.itemID)")!
+    }
     func similarTracks(to track: ItemID, limit: Int) async throws -> [Track] {
         (hasSimilar.withLock { $0 } ? [track.itemID, "x", "y"] : [track.itemID]).flatMap { tracks($0) }
     }
@@ -39,6 +44,9 @@ private final class FakeSource: PlaybackSource {
 }
 
 private struct Broken: Error {}
+
+@MainActor
+private final class FakeNetwork { var isCellular = false }
 
 private func tracks(_ names: String...) -> [Track] {
     names.map {
@@ -255,10 +263,12 @@ private final class SlowList {
 struct PlayerTests {
     private let engine = FakeEngine()
     private let source = FakeSource()
+    private let settings = AppSettings()
+    private let network = FakeNetwork()
     private let player: Player
 
     init() {
-        player = Player(engine: engine, source: source)
+        player = Player(engine: engine, source: source, settings: settings, isCellular: { [network] in network.isCellular })
     }
 
     /// Lets the engine play on, reporting the time twice a second.
@@ -621,6 +631,108 @@ struct PlayerTests {
         player.resume()
         listen(from: 50, to: 80)
         #expect(await reports().dropFirst(2) == ["progress a 50", "played a 100", "progress a 75"])
+    }
+
+    @Test func pausedReportingKeepsPlaysPrivate() async {
+        player.play(tracks("a", "b", "c"))
+        listen(to: 10)
+        settings.reportsPlays = false
+        player.applySettings()
+        listen(from: 10, to: 99.5)
+        engine.onEvent?(.finished)
+        listen(to: 50)
+        // Turning it back on does not reveal what already plays.
+        settings.reportsPlays = true
+        player.applySettings()
+        listen(from: 50, to: 99.5)
+        #expect(await reports() == ["started a 2", "ended a 0"])
+        engine.onEvent?(.finished)
+        listen(to: 5)
+        #expect(await reports().last == "started c 2")
+        #expect(player.history.map(\.track.title) == ["a", "b"]) // This one stays on the device.
+    }
+
+    @Test func qualityDependsOnTheNetwork() {
+        settings.wifiQuality = .kbps320
+        settings.cellularQuality = .kbps128
+        player.play(tracks("a", "b"))
+        network.isCellular = true
+        player.next()
+        #expect(source.qualities.withLock { $0 } == [.kbps320, .kbps128])
+
+        let details = TrackDetails(bitrate: 900_000, hasLyrics: false, isFavorite: false)
+        #expect(player.bitrate(of: details) == nil) // The server has not said yet.
+        engine.onEvent?(.converted(bitrate: 128_000))
+        #expect(player.bitrate(of: details) == 128_000)
+        settings.cellularQuality = .original
+        player.previous()
+        #expect(player.bitrate(of: details) == 900_000)
+    }
+
+    @Test func cellularCanBeOff() {
+        settings.allowsCellular = false
+        network.isCellular = true
+        player.play(tracks("a"))
+        #expect(player.failure as? PlaybackError == .cellularIsOff)
+        #expect(engine.loaded.isEmpty && !player.isPlaying)
+        network.isCellular = false
+        player.resume()
+        #expect(player.failure == nil && player.isPlaying)
+
+        network.isCellular = true
+        engine.onEvent?(.failed(Broken()))
+        #expect(player.failure as? PlaybackError == .cellularIsOff)
+    }
+
+    @Test func volumeLevelingOnlyTurnsDown() {
+        var songs = tracks("loud", "quiet", "unknown")
+        songs[0].volumeGain = -20
+        songs[1].volumeGain = 6
+        player.play(songs)
+        #expect(engine.volume == 1)
+        settings.levelsVolume = true
+        player.applySettings()
+        #expect(abs(engine.volume - 0.1) < 0.001)
+        player.next()
+        #expect(engine.volume == 1)
+        player.next()
+        #expect(engine.volume == 1)
+    }
+
+    @Test func autoplayCanStartOn() async {
+        settings.autoplay = true
+        let player = Player(engine: engine, source: source, settings: settings)
+        player.play(tracks("a"))
+        await player.finishFindingSimilar()
+        #expect(player.queue?.upNext.map(\.track.title) == ["x", "y"])
+    }
+
+    @Test func sleepsAfterATime() async throws {
+        player.play(tracks("a"))
+        player.sleep(after: .milliseconds(20))
+        #expect(player.sleepTimer != nil && player.isPlaying)
+        for _ in 0..<100 where player.isPlaying { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!player.isPlaying)
+        #expect(player.sleepTimer == nil)
+
+        player.resume()
+        player.sleep(after: .milliseconds(20))
+        player.cancelSleepTimer()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(player.isPlaying)
+    }
+
+    @Test func sleepsAtTheEndOfASong() {
+        player.play(tracks("a", "b"))
+        player.sleepAtEndOfSong()
+        engine.onEvent?(.finished)
+        #expect(!player.isPlaying)
+        #expect(player.current?.title == "b") // ready for the morning
+        #expect(engine.loaded == ["a"])
+        #expect(player.sleepTimer == nil)
+        player.resume()
+        engine.onEvent?(.finished)
+        #expect(engine.loaded == ["a", "b"])
     }
 
     @Test func pauseFromOutsideIsNoticed() {

@@ -39,6 +39,12 @@ public final class AVPlayerEngine: AudioEngine {
             guard note.object == engine.player.currentItem.map(ObjectIdentifier.init) else { return }
             engine.onEvent?(.failed(engine.player.currentItem?.error ?? URLError(.networkConnectionLost)))
         }
+        observe(AVPlayerItem.newAccessLogEntryNotification) { engine, note in
+            guard let item = engine.player.currentItem, note.object == ObjectIdentifier(item),
+                  // Only audio that the server converts comes with an announced bitrate.
+                  let bitrate = item.accessLog()?.events.last?.indicatedBitrate, bitrate > 0 else { return }
+            engine.onEvent?(.converted(bitrate: Int(bitrate)))
+        }
         observe(AVAudioSession.interruptionNotification) { engine, note in
             // The system pauses playback itself when an interruption begins.
             guard note.interruption == .ended, note.shouldResume, engine.wantsToPlay else { return }
@@ -69,8 +75,15 @@ public final class AVPlayerEngine: AudioEngine {
         return pendingSeeks == 0 && time.isFinite ? time : nil
     }
 
-    public func load(_ url: URL, at position: TimeInterval) {
-        let item = AVPlayerItem(url: url)
+    public var volume: Float {
+        get { player.volume }
+        set { player.volume = newValue }
+    }
+
+    public func load(_ url: URL, at position: TimeInterval, allowsCellular: Bool) {
+        let item = AVPlayerItem(
+            asset: AVURLAsset(url: url, options: [AVURLAssetAllowsCellularAccessKey: allowsCellular])
+        )
         itemObservation = item.observe(\.status) { @Sendable [weak self] item, _ in
             guard item.status == .failed else { return }
             let error = item.error ?? URLError(.cannotDecodeContentData)

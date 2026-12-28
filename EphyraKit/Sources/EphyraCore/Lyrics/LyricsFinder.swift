@@ -1,35 +1,45 @@
 import Foundation
 
-/// Asks the server and online services for a song's lyrics, all at once, and picks the richest.
+/// Asks the server and online services for a song's lyrics, all at once, and picks the richest. The settings can turn
+/// services off, or leave them out for songs that the server has lyrics for.
 @MainActor
 public final class LyricsFinder {
     private let repository: any MusicRepository
+    private struct Options: Equatable {
+        let services: Set<LyricsSource>
+        let prefersServer: Bool
+    }
+
     private let services: [LyricsService]
+    private let settings: AppSettings
     private let fetch: LyricsService.Fetch
     /// How long to wait for richer lyrics before showing any.
     private let patience: Duration
 
     private var found: [ItemID: Lyrics?] = [:]
+    /// The options that led to `found`.
+    private var options: Options?
     /// Services that asked for fewer requests, and until when.
     private var paused: [LyricsSource: Date] = [:]
 
     /// - Parameter isOnline: Whether to look further than the server. That sends the title, artist, album and length
     ///   of a song to the services, and nothing else.
-    public convenience init(repository: any MusicRepository, isOnline: Bool) {
+    public convenience init(repository: any MusicRepository, isOnline: Bool, settings: AppSettings) {
         self.init(
             repository: repository, services: isOnline ? LyricsService.all : [], fetch: LyricsService.web,
-            patience: .seconds(2)
+            patience: .seconds(2), settings: settings
         )
     }
 
     init(
         repository: any MusicRepository, services: [LyricsService], fetch: @escaping LyricsService.Fetch,
-        patience: Duration
+        patience: Duration, settings: AppSettings = AppSettings()
     ) {
         self.repository = repository
         self.services = services
         self.fetch = fetch
         self.patience = patience
+        self.settings = settings
     }
 
     /// The best lyrics so far, again whenever better ones turn up. Ends without any if there are none, and fails if
@@ -54,9 +64,17 @@ public final class LyricsFinder {
     }
 
     private func search(_ track: Track, show: (Lyrics) -> Void) async throws {
+        let options = Options(services: settings.lyricsServices, prefersServer: settings.prefersServerLyrics)
+        if options != self.options {
+            found = [:]
+            self.options = options
+        }
         if let known = found[track.id] {
             if let known { show(known) }
             return
+        }
+        let available = services.filter { service in
+            options.services.contains(service.source) && paused[service.source].map { $0 < .now } ?? true
         }
         var pending: Set<LyricsSource> = [.jellyfin]
         var best: Lyrics?
@@ -70,8 +88,9 @@ public final class LyricsFinder {
                 do { return .answer(.jellyfin, .success(try await repository.lyrics(for: track.id))) }
                 catch { return .answer(.jellyfin, .failure(error)) }
             }
-            if let song = Song(track) {
-                for service in services where paused[service.source].map({ $0 < .now }) ?? true {
+            func askServices() {
+                guard let song = Song(track) else { return }
+                for service in available {
                     pending.insert(service.source)
                     group.addTask {
                         do { return .answer(service.source, .success(try await service.lyrics(song, fetch))) }
@@ -79,6 +98,7 @@ public final class LyricsFinder {
                     }
                 }
             }
+            if !options.prefersServer { askServices() }
             group.addTask {
                 try? await Task.sleep(for: patience)
                 return .patienceEnded
@@ -99,6 +119,7 @@ public final class LyricsFinder {
                         if best.map({ Self.isBetter(new, than: $0) }) ?? true { best = new }
                     }
                 }
+                if options.prefersServer, case .answer(.jellyfin, _) = event, best == nil { askServices() }
                 // Nothing can beat the richest there is, except the same from a source that comes first.
                 let isDone = pending.isEmpty || best.map { best in
                     LyricsRichness(best.lines) == .best && !pending.contains { $0.rawValue < best.source.rawValue }
@@ -113,7 +134,7 @@ public final class LyricsFinder {
         }
         try Task.checkCancellation()
         // Without an answer from everyone, there may be better ones next time.
-        if failures.isEmpty { found[track.id] = .some(best) }
+        if failures.isEmpty, options == self.options { found[track.id] = .some(best) }
         if best == nil, let failure = failures[.jellyfin] { throw failure }
     }
 

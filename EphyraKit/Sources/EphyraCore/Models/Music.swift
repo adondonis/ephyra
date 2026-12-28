@@ -26,11 +26,15 @@ public struct Track: Hashable, Codable, Identifiable, Sendable {
     public var artwork: Artwork?
     /// Nil when not known. Only the tracks of an album come with it.
     public var isLossless: Bool?
+    /// How much louder or quieter to play it, in decibels, so that all songs sound equally loud. Nil until the server
+    /// has measured it.
+    public var volumeGain: Double?
 
     public init(
         id: ItemID, title: String, artist: String? = nil, albumID: ItemID? = nil, albumTitle: String? = nil,
         albumArtist: String? = nil, discNumber: Int? = nil, trackNumber: Int? = nil, duration: Duration? = nil,
-        isFavorite: Bool, playCount: Int, artwork: Artwork? = nil, isLossless: Bool? = nil
+        isFavorite: Bool, playCount: Int, artwork: Artwork? = nil, isLossless: Bool? = nil,
+        volumeGain: Double? = nil
     ) {
         self.id = id
         self.title = title
@@ -45,6 +49,7 @@ public struct Track: Hashable, Codable, Identifiable, Sendable {
         self.playCount = playCount
         self.artwork = artwork
         self.isLossless = isLossless
+        self.volumeGain = volumeGain
     }
 }
 
@@ -164,15 +169,24 @@ extension ItemID {
 
 /// What the full player shows beyond the track itself.
 public struct TrackDetails: Hashable, Sendable {
-    /// Of the file on the server, in bits per second.
+    /// Of the audio in the file on the server, in bits per second.
     public var bitrate: Int?
+    /// Of the whole file, with any artwork in it.
+    public var fileBitrate: Int?
+    /// Whether iOS can play the file as it is.
+    public var isPlayable: Bool
     public var hasLyrics: Bool
     public var isFavorite: Bool
     /// The first one, if there are several. Only their name is known, not their photo.
     public var artist: Artist?
 
-    public init(bitrate: Int?, hasLyrics: Bool, isFavorite: Bool, artist: Artist? = nil) {
+    public init(
+        bitrate: Int?, fileBitrate: Int? = nil, isPlayable: Bool = true, hasLyrics: Bool, isFavorite: Bool,
+        artist: Artist? = nil
+    ) {
         self.bitrate = bitrate
+        self.fileBitrate = fileBitrate
+        self.isPlayable = isPlayable
         self.hasLyrics = hasLyrics
         self.isFavorite = isFavorite
         self.artist = artist
