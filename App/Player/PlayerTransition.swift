@@ -23,7 +23,17 @@ final class PlayerTransition {
     var coverFrame = CGRect.zero
     var origin = CGPoint.zero
 
+    /// Where the card is right now, also in the middle of an animation, when `progress` is already at its end.
+    @ObservationIgnored fileprivate var shownProgress: CGFloat = 0
     @ObservationIgnored private var isDragging = false
+    /// The current drag goes sideways, so it is not meant for the player.
+    @ObservationIgnored private var isIgnoringDrag = false
+    /// Changes with every drag.
+    @ObservationIgnored private(set) var dragNumber = 0
+    /// Where the card was when the finger caught it.
+    @ObservationIgnored private var caughtProgress: CGFloat = 0
+    /// How far the finger had moved by then.
+    @ObservationIgnored private var caughtTranslation: CGFloat = 0
     /// Where the finger is, also when nothing follows it.
     @ObservationIgnored private var draggedProgress: CGFloat = 0
     @ObservationIgnored private var generation = 0
@@ -35,13 +45,22 @@ final class PlayerTransition {
     func close() { settle(open: false, with: Motion.tap) }
 
     /// - Parameter translation: Positive is down.
-    func drag(by translation: CGFloat) {
+    func drag(by translation: CGSize) {
+        guard !isIgnoringDrag else { return }
         if !isDragging {
+            dragNumber += 1
+            guard abs(translation.height) >= abs(translation.width) else {
+                isIgnoringDrag = true
+                return
+            }
             isDragging = true
             isCovering = true
             isSettledOpen = false
+            caughtProgress = shownProgress
+            // Without the distance it takes to recognize a drag, by which the card would jump.
+            caughtTranslation = min(max(translation.height, -PlayerDrag.minimumDistance), PlayerDrag.minimumDistance)
         }
-        let target = (isOpen ? 1 : 0) - translation / distance
+        let target = caughtProgress - (translation.height - caughtTranslation) / distance
         draggedProgress = max(target, 0)
         if target > 1 {
             draggedProgress = 1 + Swipe.rubberBand((target - 1) * distance, limit: 60) / distance
@@ -52,12 +71,16 @@ final class PlayerTransition {
 
     /// - Parameter velocity: Points per second. Positive is down.
     func endDrag(velocity: CGFloat) {
+        isIgnoringDrag = false
         guard isDragging else { return }
         isDragging = false
         let projected = draggedProgress - Swipe.projection(velocity: velocity) / distance
-        let opens = Swipe.endsOpen(wasOpen: isOpen, projected: projected)
-        let hasMomentum = opens ? velocity < -200 : velocity > 200
-        settle(open: opens, with: hasMomentum ? Motion.swipe : Motion.tap)
+        settle(open: Swipe.endsOpen(wasOpen: isOpen, projected: projected), with: Motion.release)
+    }
+
+    /// Ends a drag that the system took away, unless it has ended already.
+    func cancelDrag(_ number: Int) {
+        if number == dragNumber { endDrag(velocity: 0) }
     }
 
     private func settle(open: Bool, with animation: Animation) {
@@ -88,6 +111,8 @@ private func mix(_ start: CGFloat, _ end: CGFloat, _ progress: CGFloat) -> CGFlo
 // MARK: Dragging
 
 private struct PlayerDrag: ViewModifier {
+    static let minimumDistance: CGFloat = 10
+
     @Environment(PlayerTransition.self) private var transition
     @GestureState private var isActive = false
 
@@ -97,15 +122,17 @@ private struct PlayerDrag: ViewModifier {
             // Before the buttons it is on, which still get every tap.
             .highPriorityGesture(
                 // Global, because the view moves along with the finger.
-                DragGesture(coordinateSpace: .global)
+                DragGesture(minimumDistance: Self.minimumDistance, coordinateSpace: .global)
                     .updating($isActive) { _, isActive, _ in isActive = true }
-                    .onChanged { transition.drag(by: $0.translation.height) }
+                    .onChanged { transition.drag(by: $0.translation) }
                     .onEnded { transition.endDrag(velocity: $0.velocity.height) }
             )
             .onChange(of: isActive) { _, isActive in
                 guard !isActive else { return }
                 // The system can cancel a drag without ending it. A normal end comes first, with its velocity.
-                Task { transition.endDrag(velocity: 0) }
+                // By the time this runs, the next drag may have begun.
+                let number = transition.dragNumber
+                Task { transition.cancelDrag(number) }
             }
     }
 }
@@ -120,6 +147,8 @@ private struct CardEffect: ViewModifier, @MainActor Animatable {
     let full: CGRect
     let distance: CGFloat
     let reduceMotion: Bool
+    /// Is told about every step of an animation.
+    let onStep: (CGFloat) -> Void
 
     var animatableData: CGFloat {
         get { progress }
@@ -127,6 +156,7 @@ private struct CardEffect: ViewModifier, @MainActor Animatable {
     }
 
     func body(content: Content) -> some View {
+        let _ = onStep(progress)
         let left = mix(mini.minX, full.minX, progress)
         let right = mix(mini.maxX, full.maxX, progress)
         // The bottom edge stays below the screen's when a swipe overshoots.
@@ -184,7 +214,8 @@ private struct PlayerCard: ViewModifier {
                         width: size.width + insets.leading + insets.trailing,
                         height: size.height + insets.top + insets.bottom
                     ),
-                    distance: transition.distance, reduceMotion: transition.reduceMotion
+                    distance: transition.distance, reduceMotion: transition.reduceMotion,
+                    onStep: { transition.shownProgress = $0 }
                 ))
                 .onChange(of: origin, initial: true) { transition.origin = origin }
         }
@@ -248,6 +279,16 @@ private struct MiniPlayerEffect: ViewModifier {
     }
 }
 
+/// The mini player's artwork, which the full player's takes over from. One appears as the other fades, so that
+/// there is always one to see.
+private struct MiniArtworkEffect: ViewModifier {
+    @Environment(PlayerTransition.self) private var transition
+
+    func body(content: Content) -> some View {
+        content.modifier(FadeEffect(progress: transition.reduceMotion ? 0 : transition.progress, start: 0.1, end: 0))
+    }
+}
+
 enum PlayerSpace {
     case mini, full
 }
@@ -259,5 +300,6 @@ extension View {
     func playerCover(scale: CGFloat = 1) -> some View { modifier(CoverEffect(scale: scale)) }
     /// For everything on the full player that the mini player does not have.
     func fadesInWithPlayer() -> some View { modifier(PlayerFade()) }
+    func miniArtworkEffect() -> some View { modifier(MiniArtworkEffect()) }
     func miniPlayerEffect() -> some View { modifier(MiniPlayerEffect()) }
 }

@@ -95,6 +95,8 @@ struct NowPlayingView: View {
                 // Past every edge of the screen, also when a swipe overshoots. The card cuts it to shape.
                 .padding(.horizontal, -100)
                 .padding(.vertical, -200)
+                // Between the controls too, which keep their own gestures.
+                .dragsPlayer()
         }
         .environment(\.colorScheme, .dark)
         .tint(.white)

@@ -14,8 +14,7 @@ struct MiniPlayer: View {
                 HStack(spacing: isInline ? 8 : 12) {
                     ArtworkView(artwork: player.current?.artwork, pixels: 150, cornerRadius: 6)
                         .frame(width: 32)
-                        // The full player's artwork takes over from the same place.
-                        .opacity(transition.isCovering && !transition.reduceMotion ? 0 : 1)
+                        .miniArtworkEffect()
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(PlayerSpace.mini)) } action: {
                             transition.miniArtworkFrame = $0
                         }

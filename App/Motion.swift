@@ -5,7 +5,10 @@ import SwiftUI
 enum Motion {
     /// After a tap. No bounce, because a tap has no momentum.
     static let tap = Animation.spring(duration: 0.35, bounce: 0)
-    /// After a swipe. Slightly bouncy, to use up the finger's momentum.
+    /// The full player after a finger lets go of it. It crosses the whole screen, so a short spring would shoot off much
+    /// faster than the finger. This one starts softly, and its little bounce keeps the end from dragging on.
+    static let release = Animation.spring(duration: 0.6, bounce: 0.15)
+    /// Slightly bouncy, for artwork that grows and shrinks.
     static let swipe = Animation.spring(duration: 0.35, bounce: 0.2)
     /// While a finger is dragging.
     static let tracking = Animation.interactiveSpring

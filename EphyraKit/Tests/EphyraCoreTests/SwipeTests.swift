@@ -15,10 +15,10 @@ struct SwipeTests {
         #expect(steps[3] < 100)
     }
 
-    @Test func aThirdOfTheWayChangesOver() {
+    @Test func opensAfterAThirdAndClosesAfterHalf() {
         #expect(Swipe.endsOpen(wasOpen: false, projected: 0.4))
         #expect(!Swipe.endsOpen(wasOpen: false, projected: 0.3))
-        #expect(!Swipe.endsOpen(wasOpen: true, projected: 0.6))
-        #expect(Swipe.endsOpen(wasOpen: true, projected: 0.7))
+        #expect(!Swipe.endsOpen(wasOpen: true, projected: 0.45))
+        #expect(Swipe.endsOpen(wasOpen: true, projected: 0.55))
     }
 }

@@ -13,8 +13,8 @@ public enum Swipe {
     }
 
     /// Whether something ends up open, from 0 (closed) to 1 (open). `projected` is where its momentum would take it.
-    /// About a third of the way is enough to change over.
+    /// About a third of the way is enough to open. Closing takes half, so that a short, slow swipe does not do it.
     public static func endsOpen(wasOpen: Bool, projected: Double) -> Bool {
-        projected > (wasOpen ? 0.65 : 0.35)
+        projected > (wasOpen ? 0.5 : 0.35)
     }
 }
