@@ -27,5 +27,15 @@ final class HomeUITests: XCTestCase {
         XCTAssertTrue(app.alerts["New Playlist"].waitForExistence(timeout: 10))
         attachScreenshot(named: "new-playlist")
         app.alerts.buttons["Cancel"].tap()
+
+        let search = app.searchFields["Search Playlists"]
+        // It may take a pull to show.
+        if !search.waitForExistence(timeout: 5) || !search.isHittable { app.swipeDown() }
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("evening")
+        XCTAssertTrue(app.buttons["Favorite Songs"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Evening Mix"].exists)
+        attachScreenshot(named: "playlists-search")
     }
 }

@@ -114,15 +114,31 @@ extension JellyfinSession: MusicRepository {
     }
 
     public func artists(offset: Int, limit: Int) async throws -> Page<Artist> {
-        try await artists(matching: nil, offset: offset, limit: limit)
+        try await listArtists(matching: nil, offset: offset, limit: limit)
     }
 
-    public func albums(offset: Int, limit: Int) async throws -> Page<Album> {
-        try await albums(matching: nil, offset: offset, limit: limit)
+    public func albums(sortedBy order: AlbumOrder, offset: Int, limit: Int) async throws -> Page<Album> {
+        try await listAlbums(matching: nil, sortedBy: order, offset: offset, limit: limit)
     }
 
-    public func tracks(offset: Int, limit: Int) async throws -> Page<Track> {
-        try await tracks(matching: nil, offset: offset, limit: limit)
+    public func tracks(sortedBy order: SongOrder, offset: Int, limit: Int) async throws -> Page<Track> {
+        try await listTracks(matching: nil, sortedBy: order, offset: offset, limit: limit)
+    }
+
+    public func artists(matching text: String, offset: Int, limit: Int) async throws -> Page<Artist> {
+        try await listArtists(matching: text, offset: offset, limit: limit)
+    }
+
+    public func albums(matching text: String, offset: Int, limit: Int) async throws -> Page<Album> {
+        try await listAlbums(matching: text, offset: offset, limit: limit)
+    }
+
+    public func tracks(matching text: String, offset: Int, limit: Int) async throws -> Page<Track> {
+        try await listTracks(matching: text, offset: offset, limit: limit)
+    }
+
+    public func randomTracks(limit: Int) async throws -> [Track] {
+        try await items(["includeItemTypes": "Audio", "sortBy": "Random"], limit: limit) { $0.track(serverID: $1) }.items
     }
 
     public func playlists(sortedBy order: PlaylistOrder, offset: Int, limit: Int) async throws -> Page<Playlist> {
@@ -135,7 +151,8 @@ extension JellyfinSession: MusicRepository {
     public func genres(offset: Int, limit: Int) async throws -> Page<Genre> {
         // Not `Genres`: across all libraries, that leaves out the ones for music.
         return try await list(
-            "MusicGenres", ["includeItemTypes": "MusicAlbum", "sortBy": "SortName"], offset: offset, limit: limit
+            "MusicGenres", ["includeItemTypes": "MusicAlbum", "fields": "SortName", "sortBy": "SortName"],
+            offset: offset, limit: limit
         ) { $0.genre(serverID: $1) }
     }
 
@@ -143,7 +160,7 @@ extension JellyfinSession: MusicRepository {
         try await items([
             "genreIds": id.itemID,
             "includeItemTypes": "MusicAlbum",
-            "fields": "Genres,Overview",
+            "fields": "Genres,Overview,SortName",
             "sortBy": "SortName",
         ], offset: offset, limit: limit) { $0.album(serverID: $1) }
     }
@@ -207,21 +224,44 @@ extension JellyfinSession: MusicRepository {
 
     // Without a text to match, these list everything.
 
-    private func artists(matching text: String?, offset: Int, limit: Int) async throws -> Page<Artist> {
+    private func listArtists(matching text: String?, offset: Int, limit: Int) async throws -> Page<Artist> {
         var query = ["sortBy": "SortName"]
         query["searchTerm"] = text
+        if text == nil { query["fields"] = "SortName" }
         return try await list("Artists/AlbumArtists", query, offset: offset, limit: limit) { $0.artist(serverID: $1) }
     }
 
-    private func albums(matching text: String?, offset: Int, limit: Int) async throws -> Page<Album> {
-        var query = ["includeItemTypes": "MusicAlbum", "fields": "Genres,Overview", "sortBy": "SortName"]
+    private func listAlbums(
+        matching text: String?, sortedBy order: AlbumOrder = .title, offset: Int, limit: Int
+    ) async throws -> Page<Album> {
+        var query = ["includeItemTypes": "MusicAlbum", "fields": "Genres,Overview"]
+        if text == nil { query["fields"] = "Genres,Overview,SortName" }
+        switch order {
+        case .title: query["sortBy"] = "SortName"
+        case .artist: query["sortBy"] = "AlbumArtist,SortName"
+        case .recentlyAdded:
+            query["sortBy"] = "DateCreated,SortName"
+            query["sortOrder"] = "Descending,Ascending"
+        case .releaseDate:
+            query["sortBy"] = "ProductionYear,PremiereDate,SortName"
+            query["sortOrder"] = "Descending,Descending,Ascending"
+        }
         query["searchTerm"] = text
         return try await items(query, offset: offset, limit: limit) { $0.album(serverID: $1) }
     }
 
-    private func tracks(matching text: String?, offset: Int, limit: Int) async throws -> Page<Track> {
+    private func listTracks(
+        matching text: String?, sortedBy order: SongOrder = .title, offset: Int, limit: Int
+    ) async throws -> Page<Track> {
+        var query = ["includeItemTypes": "Audio"]
+        switch order {
         // The sort name of a song begins with its track number.
-        var query = ["includeItemTypes": "Audio", "sortBy": "Name"]
+        case .title: query["sortBy"] = "Name"
+        case .artist: query["sortBy"] = "AlbumArtist,Album,ParentIndexNumber,IndexNumber"
+        case .recentlyAdded: query["sortBy"] = "DateCreated,Name"
+        case .mostPlayed: query["sortBy"] = "PlayCount,Name"
+        }
+        if order == .recentlyAdded || order == .mostPlayed { query["sortOrder"] = "Descending,Ascending" }
         query["searchTerm"] = text
         return try await items(query, offset: offset, limit: limit) { $0.track(serverID: $1) }
     }
@@ -260,6 +300,18 @@ extension JellyfinSession: MusicRepository {
             "sortBy": "ParentIndexNumber,IndexNumber,SortName",
         ], isFiltered: false) { $0.track(serverID: $1) }.items
         return Self.inAlbumOrder(tracks)
+    }
+
+    public func tracks(inAlbums ids: [ItemID]) async throws -> [Track] {
+        // Without any ids, the server would list everything.
+        guard !ids.isEmpty else { return [] }
+        let tracks = try await items([
+            "albumIds": ids.map(\.itemID).joined(separator: ","),
+            "includeItemTypes": "Audio",
+            "sortBy": "ParentIndexNumber,IndexNumber,SortName",
+        ], isFiltered: false) { $0.track(serverID: $1) }.items
+        let byAlbum = Dictionary(grouping: tracks, by: \.albumID)
+        return ids.flatMap { Self.inAlbumOrder(byAlbum[$0] ?? []) }
     }
 
     /// The server puts tracks without a disc number before disc 1. They belong on it.

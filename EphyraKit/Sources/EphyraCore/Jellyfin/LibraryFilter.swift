@@ -75,7 +75,7 @@ struct LibraryMerge {
                     // What comes next in this library is not known yet, and might belong here.
                     break merging
                 }
-                let keys = order.keys(of: part.items[used[index]], at: used[index])
+                let keys = order.keys(of: part.items[used[index]], at: used[index], of: part.total)
                 if best.map({ order.isBefore(keys, $0.keys) }) ?? true { best = (index, keys) }
             }
             guard let best else { break }
@@ -108,20 +108,29 @@ private struct SortOrder {
         init(_ text: String?) { self = text.map { .text($0.lowercased()) } ?? .missing }
     }
 
+    private let isRandom: Bool
     private let fields: [(name: String, isDescending: Bool)]
 
     init(_ query: [String: String]) {
         // Search results come with the best match first, whatever the query says. Taking turns keeps those on top.
         let names = query["searchTerm"] == nil ? (query["sortBy"] ?? "").split(separator: ",").map(String.init) : []
+        isRandom = names == ["Random"]
         let orders = (query["sortOrder"] ?? "").split(separator: ",")
         fields = names.enumerated().map { ($1, $0 < orders.count && orders[$0] == "Descending") }
     }
 
-    func keys(of item: ItemResponse, at index: Int) -> [Key] {
+    /// - Parameter total: How many items the library has.
+    func keys(of item: ItemResponse, at index: Int, of total: Int) -> [Key] {
+        // Each library gets a share that fits its size.
+        if isRandom { return [.number((2 * index + 1) * 1_000_000 / max(total, 1))] }
         guard !fields.isEmpty else { return [.number(index)] }
         return fields.map { field in
             switch field.name {
-            case "Name": Key(item.name)
+            case "Name": Key(item.name.map(LetterIndex.cleaned))
+            case "AlbumArtist": Key(item.albumArtist.map(LetterIndex.cleaned))
+            case "Album": Key(item.album)
+            case "ParentIndexNumber": Key(item.parentIndexNumber)
+            case "IndexNumber": Key(item.indexNumber)
             case "SortName": Key(item.sortName ?? item.name)
             case "DateCreated": Key(item.dateCreated)
             case "DatePlayed": Key(item.userData?.lastPlayedDate)

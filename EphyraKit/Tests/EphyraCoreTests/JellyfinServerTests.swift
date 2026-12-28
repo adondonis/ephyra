@@ -198,6 +198,35 @@ struct JellyfinServerTests {
         #expect(try await session.artists(offset: 2, limit: 10).items.map(\.name) == ["Gamma"])
     }
 
+    @Test func sortsTheLibrary() async throws {
+        let session = try await session()
+        func albums(_ order: AlbumOrder) async throws -> [String] {
+            try await session.albums(sortedBy: order, offset: 0, limit: 10).items.map(\.title)
+        }
+        func songs(_ order: SongOrder) async throws -> [String] {
+            try await session.tracks(sortedBy: order, offset: 0, limit: 10).items.map(\.title)
+        }
+        #expect(try await albums(.artist) == ["Double", "Newer", "Older", "Single", "Converted"])
+        #expect(try await albums(.releaseDate).prefix(2) == ["Newer", "Older"])
+        #expect(try await albums(.recentlyAdded) == session.recentlyAddedAlbums(limit: 10).map(\.title))
+        #expect(try await songs(.artist) == ["Zulu", "Mike", "Yankee", "Bravo", "Quebec", "Papa", "Solo", "Oscar"])
+        #expect(try await songs(.mostPlayed).prefix(3) == ["Yankee", "Solo", "Bravo"])
+        #expect(try await songs(.recentlyAdded).count == 8)
+        // The index of letters needs these.
+        #expect(try await session.albums(offset: 0, limit: 1).items.first?.sortName == "converted")
+        #expect(try await session.artists(offset: 0, limit: 1).items.first?.sortName == "alpha")
+    }
+
+    @Test func playsWholeAlbumsAndRandomSongs() async throws {
+        let session = try await session()
+        let albums = try await session.albums(offset: 0, limit: 10).items
+        let ids = ["Single", "Double"].compactMap { title in albums.first { $0.title == title }?.id }
+        #expect(try await session.tracks(inAlbums: ids).map(\.title) == ["Solo", "Zulu", "Mike", "Yankee", "Bravo"])
+        #expect(try await session.tracks(inAlbums: []).isEmpty)
+        #expect(try await Set(session.randomTracks(limit: 100).map(\.id)).count == 8)
+        #expect(try await session.randomTracks(limit: 3).count == 3)
+    }
+
     @Test func loadsAnArtistsPage() async throws {
         let session = try await session()
         let artists = try await session.artists(offset: 0, limit: 10).items
@@ -241,10 +270,21 @@ struct JellyfinServerTests {
         #expect(try await session.search("nothing & nobody", limit: 10).isEmpty)
     }
 
+    @Test func searchesOneKindInPages() async throws {
+        let session = try await session()
+        #expect(try await session.artists(matching: "bet", offset: 0, limit: 10).items.map(\.name) == ["Beta"])
+        #expect(try await session.albums(matching: "doub", offset: 0, limit: 10).items.map(\.title) == ["Double"])
+        let first = try await session.tracks(matching: "o", offset: 0, limit: 2)
+        let rest = try await session.tracks(matching: "o", offset: try #require(first.nextOffset), limit: 10)
+        #expect(Set((first.items + rest.items).map(\.title)) == ["Bravo", "Oscar", "Solo"])
+        #expect(rest.nextOffset == nil)
+    }
+
     @Test func listsGenresWithTheirAlbums() async throws {
         let session = try await session()
         let genres = try await session.genres(offset: 0, limit: 10)
         #expect(genres.items.map(\.name) == ["Ambient", "Jazz"])
+        #expect(genres.items.map(\.sortName) == ["ambient", "jazz"])
         #expect(genres.nextOffset == nil)
         let second = try await session.genres(offset: 1, limit: 1).items
         #expect(second.map(\.name) == ["Jazz"])
@@ -253,6 +293,7 @@ struct JellyfinServerTests {
         let jazz = try #require(second.first)
         let page = try await session.albums(inGenre: jazz.id, offset: 0, limit: 3)
         #expect(page.items.map(\.title) == ["Double", "Newer", "Older"])
+        #expect(page.items.map(\.sortName) == ["double", "newer", "older"])
         #expect(page.nextOffset == 3)
     }
 
@@ -474,6 +515,9 @@ struct JellyfinServerTests {
                 try await all(session.tracks(offset:limit:)).map(\.title),
                 try await all(session.albums(offset:limit:)).map(\.title),
                 try await all(session.artists(offset:limit:)).map(\.name),
+                try await all { try await session.tracks(sortedBy: .artist, offset: $0, limit: $1) }.map(\.title),
+                try await all { try await session.albums(sortedBy: .artist, offset: $0, limit: $1) }.map(\.title),
+                try await all { try await session.albums(sortedBy: .releaseDate, offset: $0, limit: $1) }.map(\.title),
                 try await all(session.genres(offset:limit:)).map(\.name),
                 try await all { try await session.albums(inGenre: jazz, offset: $0, limit: $1) }.map(\.title),
                 try await all { try await session.tracks(byArtist: artist, offset: $0, limit: $1) }.map(\.title),
@@ -484,6 +528,9 @@ struct JellyfinServerTests {
         #expect(expected[0].count == 11 && expected[2] == ["Alpha", "Beta", "Delta", "Gamma"])
         session.showOnly([music, more])
         #expect(try await lists() == expected)
+        // Songs of both libraries, not only of the first.
+        let random = try await session.randomTracks(limit: 8).map(\.title)
+        #expect(random.count == 8 && !Set(random).isDisjoint(with: ["apple", "Hotel", "India"]))
         // A page whose start is not known yet.
         session.showOnly([more, music])
         let page = try await session.tracks(offset: 4, limit: 3)
