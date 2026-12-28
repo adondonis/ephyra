@@ -1,0 +1,41 @@
+name: AltStore source
+
+# Keeps the list of versions for AltStore and SideStore in line with the published releases. It is the only file on the
+# branch "altstore", so its address never changes. Drafts are left out until they are published.
+on:
+  release:
+    types: [published, edited, unpublished, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: altstore
+
+jobs:
+  source:
+    name: Update source.json
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GIT_AUTHOR_NAME: github-actions[bot]
+      GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      GIT_COMMITTER_NAME: github-actions[bot]
+      GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Build source.json
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          Scripts/altstore-source.py < releases.json > source.json
+          cat source.json
+      - name: Publish it
+        run: |
+          file=$(git hash-object -w source.json)
+          tree=$(printf '100644 blob %s\tsource.json\n' "$file" | git mktree)
+          commit=$(git commit-tree "$tree" -m "Update the AltStore source")
+          git push --force origin "${commit}:refs/heads/altstore"

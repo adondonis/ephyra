@@ -15,17 +15,8 @@ concurrency:
 
 jobs:
   core:
-    name: Core tests (Linux)
-    runs-on: ubuntu-latest
-    container: swift:6.4-resolute # libicu78 below belongs to this Ubuntu release
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install test server dependencies
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends curl ffmpeg jq xz-utils libicu78 libfontconfig1
-      - run: Scripts/test-with-server.sh
+    name: Core tests
+    uses: ./.github/workflows/core-tests.yml
 
   # One job for everything that needs a Mac, because GitHub often has few of them free.
   ios:
@@ -37,24 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: brew install xcodegen
-      - run: xcodegen generate
-      - name: Build without signing
-        run: >
-          xcodebuild build
-          -project Ephyra.xcodeproj
-          -scheme Ephyra
-          -configuration Release
-          -destination 'generic/platform=iOS'
-          -derivedDataPath build
-          CODE_SIGNING_ALLOWED=NO
-      - name: Package
-        run: |
-          app=build/Build/Products/Release-iphoneos/Ephyra.app
-          # Without this key music would stop when the device locks.
-          test "$(plutil -extract UIBackgroundModes.0 raw "$app/Info.plist")" = audio
-          mkdir Payload
-          cp -R "$app" Payload/
-          zip -qry Ephyra-unsigned.ipa Payload
+      - run: Scripts/build-ipa.sh
       - uses: actions/upload-artifact@v7
         with:
           name: Ephyra-unsigned-ipa

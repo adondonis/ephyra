@@ -1,84 +1,65 @@
+<img src="Icon/AppIcon.png" width="128" alt="Ephyra's icon">
+
 # Ephyra
 
-A Jellyfin music client for iPhone and iPad (iOS 26+).
+**Your own music collection, in an app that feels at home on iPhone and iPad.**
 
-**Works now**
+Ephyra plays the music on your [Jellyfin](https://jellyfin.org) server. Jellyfin is free software that lets you keep
+your music, films and shows on a computer of your own. Ephyra is built only for the music.
 
-- Sign in to a Jellyfin 12 server over HTTPS, with a password or Quick Connect
-- Several saved accounts to switch between, with tokens kept in the Keychain
-- Home: Recently Played, Recently Added, Most Played and Playlists
-- Library: playlists, artists, albums, songs and genres, and a search across all of them that remembers which results were opened
-- Up to six albums, playlists and songs pinned to the top of the library
-- Favorite songs as a playlist, first among the playlists, which can be sorted by name, last change or creation
-- Songs in a playlist sorted by title, artist, album or how recently they were added, remembered for each playlist
-- New playlists, which other users of the server cannot see at first, and a page to change the name, cover and access of a playlist (Jellyfin only lets administrators change covers)
-- Album pages, with a text about the album, separated by disc and with more by the same artist, and playlist pages, both colored to match their artwork
-- Artist pages with a large photo, the latest album, top songs, albums and similar artists from the library
-- Playback with a queue and a history of what was played, shuffle, repeat, autoplay of similar music, background audio and lock screen controls, including favorites
-- Swiping a song to the right plays it next or adds it to the queue, which comes before the rest of the album or playlist
-- Mini player that shrinks into the tab bar when scrolling down
-- Lyrics from the server, Better Lyrics, lrc.red, LRCLIB or NetEase, whichever is richest, with word timing, different singers, background vocals and dots during a silence; the screen can stay on while they play
-- Full player with audio quality, favorites, AirPlay and volume, and a menu to add a song to a playlist or start a station from it
-- Downloads of albums, playlists and songs, which go on in the background and play when the server cannot be reached
-- The last loaded Home stays available offline
-- Settings:
-  - which of an account's music libraries to show
-  - a quality limit each for Wi-Fi and cellular, or no music over cellular at all
-  - autoplay from the start, volume leveling with the levels that Jellyfin measures, and a sleep timer
-  - download quality, downloads over cellular, whether downloads always play first, and whether downloaded playlists follow the server
-  - which lyrics services to ask, if any, and whether to ask them only for songs without lyrics on the server
-  - whether the screen stays on while lyrics are open and music plays
-  - theme, accent color, blurred lyrics and the sections of Home
-  - clearing saved artwork and recent searches, and pausing the reports that the server counts plays with
+<p>
+  <img src=".github/images/artist.jpg" width="32%" alt="An artist's page with a large photo, their latest album and top songs">
+  <img src=".github/images/lyrics.jpg" width="32%" alt="The full player with lyrics that light up word by word">
+  <img src=".github/images/downloads.jpg" width="32%" alt="Downloaded albums, with the mini player below them">
+</p>
 
-**Planned**
+## What it's like
 
-- Equalizer, gapless playback and crossfade
+- **Your library, front and center.** See what you played and added lately, pin your favorites to the top, and browse by
+  artist, album, song, genre or playlist.
+- **A player that stays out of the way.** It waits in a small bar at the bottom, and grows to fill the screen when you
+  want it, with a layout of its own on iPad.
+- **A queue that is yours.** Swipe a song to play it next or save it for later. What you add stays apart from the album
+  or playlist you were listening to.
+- **Lyrics that follow along,** word by word when available.
+- **Music without a connection.** Download albums, playlists and songs for when your server is out of reach.
+- **Playlists you can shape.** Create, sort and rename them, and choose who can see them.
+- **Your choice of details,** such as sound quality on Wi-Fi and cellular, a sleep timer, themes and accent colors.
 
-## Lyrics services
+Gapless playback, crossfade and an equalizer are planned.
 
-While the full player is open, looking for lyrics sends each song's title, artist, album and length to [Better Lyrics](https://betterlyrics.org),
-[lrc.red](https://lrc.red), [LRCLIB](https://lrclib.net) and [NetEase Cloud Music](https://music.163.com), with the
-name of the app and a link to this repository, but nothing about the user or their server. The settings can turn off each service, or all of them. `EPHYRA_TEST_LYRICS=1 swift test --package-path EphyraKit` checks that they still work.
+## Try it
 
-## Layout
+You need:
 
-| Path | Contents |
-|---|---|
-| `EphyraKit/Sources/EphyraCore` | Models and logic. No Apple-only frameworks, so it builds and tests on Linux. |
-| `EphyraKit/Sources/EphyraPlatform` | Apple framework code behind Core protocols. iOS only. |
-| `App` | SwiftUI views and view models. |
-| `UITests` | Simulator tests that also produce screenshots in CI. |
-| `Package.swift`, `xtool.yml` | Build the app on Linux with xtool. |
-| `project.yml` | Builds the same sources with Xcode in CI, through XcodeGen. |
+- an iPhone or iPad with iOS or iPadOS 26 or later
+- a Jellyfin 12 server with an `https://` address
+- a tool that installs apps from outside the App Store, such as [AltStore](https://altstore.io) or
+  [SideStore](https://sidestore.io)
 
-The bundle ID is set in both `xtool.yml` and `project.yml`.
+In AltStore or SideStore, add this address as a source to install Ephyra and get its updates:
 
-## Test on Linux
-
-```sh
-swift test --package-path EphyraKit   # quick; skips the server tests
-Scripts/test-with-server.sh           # also tests against a throwaway Jellyfin 12.2
+```
+https://raw.githubusercontent.com/adondonis/ephyra/altstore/source.json
 ```
 
-The script downloads Jellyfin once to `~/.cache/ephyra`. It needs `curl`, `jq` and `ffmpeg`.
+You can also download each version yourself from the [Releases](https://github.com/adondonis/ephyra/releases) page.
+Then open Ephyra, enter your server's address, and sign in with your password or Quick Connect.
 
-## Run on a device from Linux
+Something broke, or feels wrong? Please [tell us](https://github.com/adondonis/ephyra/issues).
 
-Needs Swift 6.4, `usbmuxd`, and [xtool](https://github.com/xtool-org/xtool) after `xtool setup`.
-Connect the device by USB, unlock it, trust the computer, then run this in the repository root:
+## Your privacy
 
-```sh
-xtool dev
-```
+Ephyra has no ads, no tracking and no account of its own. Your music and your login stay between you and your server.
 
-On the device, turn on Developer Mode and trust the developer profile if iOS asks.
+The one exception is lyrics. When you open the full player, Ephyra looks for the best ones online, which sends the
+song's title, artist, album and length to [Better Lyrics](https://betterlyrics.org), [lrc.red](https://lrc.red),
+[LRCLIB](https://lrclib.net) and [NetEase Cloud Music](https://music.163.com). Nothing about
+your account or server is sent, and you can turn off any or all of them in the settings.
 
-To install a CI build instead, download `Ephyra-unsigned-ipa`, unzip it, and run
-`xtool install Ephyra-unsigned.ipa`.
+## For developers
 
-`xtool dev` is confirmed on a device. The CI route has not been tried yet.
+Ephyra is written in Swift and SwiftUI, and can be built on Linux as well as on a Mac.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how.
 
-## License
-
-[MPL-2.0](LICENSE)
+Ephyra is an independent project, not made by the Jellyfin team. It is open source under the [MPL-2.0](LICENSE) license.

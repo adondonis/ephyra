@@ -1,0 +1,76 @@
+name: Release
+
+# A tag such as v0.2.0 makes a draft release with the IPA and the text in .github/releases/v0.2.0.md, whose first line
+# is the title. Started by hand, it only builds the IPA.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  core:
+    name: Core tests
+    uses: ./.github/workflows/core-tests.yml
+
+  ipa:
+    name: IPA (macOS)
+    # The SDK decides how iOS shows the app: with an older one, iOS 27 would not give it its newest look.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the version from the tag
+        if: github.ref_type == 'tag'
+        run: |
+          if [[ ! $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The tag has to look like v0.2.0"
+            exit 1
+          fi
+          if [[ ! -f .github/releases/$GITHUB_REF_NAME.md ]]; then
+            echo "::error::.github/releases/$GITHUB_REF_NAME.md is missing"
+            exit 1
+          fi
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - run: brew install xcodegen
+      - run: Scripts/build-ipa.sh ${VERSION:+"$VERSION" "$GITHUB_RUN_NUMBER"}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Ephyra-unsigned-ipa
+          path: Ephyra-unsigned.ipa
+          if-no-files-found: error
+
+  draft:
+    name: Draft release
+    if: github.ref_type == 'tag'
+    needs: [core, ipa]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: Ephyra-unsigned-ipa
+      - name: Create the draft
+        run: |
+          ipa=Ephyra-${GITHUB_REF_NAME#v}-unsigned.ipa
+          mv Ephyra-unsigned.ipa "$ipa"
+          text=.github/releases/$GITHUB_REF_NAME.md
+          tail -n +2 "$text" > notes.md
+          # Versions before 1.0 are not marked as the latest release.
+          prerelease=
+          [[ $GITHUB_REF_NAME != v0.* ]] || prerelease=--prerelease
+          gh release create "$GITHUB_REF_NAME" "$ipa" --draft $prerelease --verify-tag \
+            --title "$(head -n 1 "$text" | sed 's/^# //')" --notes-file notes.md
