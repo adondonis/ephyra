@@ -16,6 +16,7 @@ targets:
     sources:
       - path: App
         excludes: [Info.plist]
+      - path: Icon/AppIcon.icon
     dependencies:
       - package: EphyraKit
         product: EphyraCore
