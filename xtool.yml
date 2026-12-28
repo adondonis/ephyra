@@ -1,0 +1,4 @@
+version: 1
+bundleID: dev.ephyra.Ephyra
+product: Ephyra
+infoPath: App/Info.plist

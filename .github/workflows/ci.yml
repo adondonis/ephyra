@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+
+jobs:
+  core:
+    name: Core tests (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.4
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install test server dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends curl ffmpeg jq xz-utils libicu74 libfontconfig1
+      - run: Scripts/test-with-server.sh
+
+  ipa:
+    name: Unsigned IPA
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Build without signing
+        run: >
+          xcodebuild build
+          -project Ephyra.xcodeproj
+          -scheme Ephyra
+          -configuration Release
+          -destination 'generic/platform=iOS'
+          -derivedDataPath build
+          CODE_SIGNING_ALLOWED=NO
+      - name: Package
+        run: |
+          app=build/Build/Products/Release-iphoneos/Ephyra.app
+          # Without this key music would stop when the device locks.
+          test "$(plutil -extract UIBackgroundModes.0 raw "$app/Info.plist")" = audio
+          mkdir Payload
+          cp -R "$app" Payload/
+          zip -qry Ephyra-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Ephyra-unsigned-ipa
+          path: Ephyra-unsigned.ipa
+          if-no-files-found: error
+
+  ui:
+    name: UI tests (${{ matrix.device }})
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: iPhone 17
+            slug: iphone
+          - device: iPad (A16)
+            slug: ipad
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Test
+        run: >
+          xcodebuild test
+          -project Ephyra.xcodeproj
+          -scheme Ephyra
+          -destination 'platform=iOS Simulator,OS=26.5,name=${{ matrix.device }}'
+          -derivedDataPath build
+          -resultBundlePath Tests.xcresult
+      - name: Export screenshots
+        if: ${{ !cancelled() }}
+        run: xcrun xcresulttool export attachments --path Tests.xcresult --output-path screenshots
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: screenshots-${{ matrix.slug }}
+          path: screenshots

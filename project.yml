@@ -1,0 +1,47 @@
+name: Ephyra
+options:
+  deploymentTarget:
+    iOS: "26.0"
+packages:
+  EphyraKit:
+    path: EphyraKit
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  Ephyra:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes: [Info.plist]
+    dependencies:
+      - package: EphyraKit
+        product: EphyraCore
+      - package: EphyraKit
+        product: EphyraPlatform
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.ephyra.Ephyra
+        # Xcode fills in the standard keys; ours come from the file that xtool also uses.
+        INFOPLIST_FILE: App/Info.plist
+        GENERATE_INFOPLIST_FILE: true
+  EphyraUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Ephyra
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.ephyra.EphyraUITests
+        GENERATE_INFOPLIST_FILE: true
+schemes:
+  Ephyra:
+    build:
+      targets:
+        Ephyra: all
+        EphyraUITests: [test]
+    test:
+      targets: [EphyraUITests]
