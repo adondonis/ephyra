@@ -36,8 +36,12 @@ export no_proxy=127.0.0.1 NO_PROXY=127.0.0.1
 # Titles sort differently from track order, so wrong ordering shows up.
 track() { # file title artist album disc track [date]
     local file=$work/${library:-music}/$1
+    local flac=
+    [[ $file != *.flac ]] || flac=1
     mkdir -p "$(dirname "$file")"
-    ffmpeg -nostdin -loglevel error -f lavfi -i sine=duration=2 \
+    # A little noise keeps the FLAC files near 220 kbps, whichever ffmpeg makes them. A test needs 128 to 320.
+    ffmpeg -nostdin -loglevel error -f lavfi -i 'aevalsrc=0.125*sin(880*PI*t)+0.0001*(random(0)*2-1):d=2' \
+        ${flac:+-sample_fmt s16} \
         -metadata title="$2" -metadata artist="$3" -metadata album_artist="$3" \
         -metadata genre="${genre:-Jazz}" -metadata album="$4" -metadata disc="$5" -metadata track="$6" ${7:+-metadata date="$7"} "$file"
 }
