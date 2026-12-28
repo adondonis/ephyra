@@ -20,6 +20,8 @@ struct ServerAddressView: View {
         Form {
             Section {
                 TextField("Server address", text: $input, prompt: Text(verbatim: "music.example.com"))
+                    // With a separate prompt, the title is not used as the accessibility label.
+                    .accessibilityLabel("Server address")
                     .keyboardType(.URL)
                     .textContentType(.URL)
                     .textInputAutocapitalization(.never)
