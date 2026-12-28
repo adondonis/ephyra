@@ -20,14 +20,14 @@ jobs:
   core:
     name: Core tests (Linux)
     runs-on: ubuntu-latest
-    container: swift:6.4
+    container: swift:6.4-resolute # libicu78 below belongs to this Ubuntu release
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: Install test server dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends curl ffmpeg jq xz-utils libicu74 libfontconfig1
+          apt-get install -y --no-install-recommends curl ffmpeg jq xz-utils libicu78 libfontconfig1
       - run: Scripts/test-with-server.sh
 
   ipa:
