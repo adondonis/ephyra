@@ -28,7 +28,7 @@ final class SettingsUITests: XCTestCase {
         // The switch itself, because the row around it does not react.
         recentlyAdded.switches.firstMatch.tap()
         app.navigationBars["Appearance"].buttons.firstMatch.tap()
-        app.buttons["Done"].tap()
+        app.buttons["Close"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Recently Played"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Recently Added"].exists)
     }
