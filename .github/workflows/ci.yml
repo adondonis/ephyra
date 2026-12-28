@@ -28,6 +28,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: brew install xcodegen
+      # Xcode 26 crashes on the icon's refraction, which is new in Xcode 27. Releases keep it.
+      - name: Make the icon readable for Xcode 26
+        run: |
+          icon=Icon/AppIcon.icon/icon.json
+          jq 'del(.features, .groups[].refractivity)' $icon > icon.json
+          mv icon.json $icon
       - run: Scripts/build-ipa.sh
       - uses: actions/upload-artifact@v7
         with:

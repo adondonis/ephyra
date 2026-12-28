@@ -10,7 +10,7 @@ building the app yourself.
 | `EphyraKit/Sources/EphyraCore` | Models and logic. No Apple-only frameworks, so it builds and tests on Linux. |
 | `EphyraKit/Sources/EphyraPlatform` | Apple framework code behind Core protocols. iOS only. |
 | `App` | SwiftUI views and view models. |
-| `Icon` | The app icon: `AppIcon.icon` for Xcode, with layers for the looks of iOS 26, and `AppIcon.png` for xtool, made from `AppIcon.svg`. |
+| `Icon` | The app icon: `AppIcon.icon` for Xcode, with layers for the looks of iOS 26 and 27, and `AppIcon.png` for xtool, made from `AppIcon.svg`. |
 | `UITests` | Simulator tests that also produce screenshots in CI. |
 | `Package.swift`, `xtool.yml` | Build the app on Linux with xtool. |
 | `project.yml` | Builds the same sources with Xcode in CI, through XcodeGen. |
