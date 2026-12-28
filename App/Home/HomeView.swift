@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HomeView: View {
     private let repository: any MusicRepository
+    private let onRecentlyPlayed: ([Album]) -> Void
     private let onUnauthorized: () -> Void
 
     @Environment(\.scenePhase) private var scenePhase
@@ -12,9 +13,10 @@ struct HomeView: View {
 
     init(
         repository: any MusicRepository, cacheDirectory: URL, path: Binding<NavigationPath>,
-        onUnauthorized: @escaping () -> Void
+        onRecentlyPlayed: @escaping ([Album]) -> Void, onUnauthorized: @escaping () -> Void
     ) {
         self.repository = repository
+        self.onRecentlyPlayed = onRecentlyPlayed
         self.onUnauthorized = onUnauthorized
         _path = path
         _home = State(initialValue: HomeModel(
@@ -24,7 +26,14 @@ struct HomeView: View {
 
     static func cacheFile(in directory: URL) -> URL { directory.appending(path: "home.json") }
 
-    private func refresh() async { await home.refresh(settings.homeSections) }
+    private func refresh() async {
+        // The widgets show what was played, even if Home does not.
+        let hidden: [HomeSection] = settings.homeSections.contains(.recentlyPlayed) ? [] : [.recentlyPlayed]
+        await home.refresh(settings.homeSections + hidden)
+        let played = home[.recentlyPlayed]
+        guard played.failure == nil, !Task.isCancelled, let items = played.items else { return }
+        onRecentlyPlayed(items.compactMap { if case .album(let album) = $0 { album } else { nil } })
+    }
 
     private var shelves: [(section: HomeSection, shelf: Shelf)] {
         settings.homeSections.map { ($0, home[$0]) }

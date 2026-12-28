@@ -8,17 +8,20 @@ public final class SystemControls: NowPlayingDisplay {
     private let artworkImage: (Artwork) async -> UIImage?
     private let isFavorite: (Track) -> Bool
     private let setFavorite: (Bool, ItemID) -> Void
+    private let onUpdate: (Player) -> Void
     private var artwork: (id: Artwork, image: MPMediaItemArtwork)?
     private var loadingArtwork: Task<Void, Never>?
     private var targets: [(MPRemoteCommand, Any)] = []
 
+    /// - Parameter onUpdate: Called with every change, for anything else that shows what is playing.
     public init(
         artworkImage: @escaping (Artwork) async -> UIImage?, isFavorite: @escaping (Track) -> Bool,
-        setFavorite: @escaping (Bool, ItemID) -> Void
+        setFavorite: @escaping (Bool, ItemID) -> Void, onUpdate: @escaping (Player) -> Void
     ) {
         self.artworkImage = artworkImage
         self.isFavorite = isFavorite
         self.setFavorite = setFavorite
+        self.onUpdate = onUpdate
     }
 
     public func connect(to player: Player) {
@@ -52,6 +55,7 @@ public final class SystemControls: NowPlayingDisplay {
     }
 
     public func update(from player: Player) {
+        onUpdate(player)
         let like = MPRemoteCommandCenter.shared().likeCommand
         like.isEnabled = player.current != nil
         guard let track = player.current else {

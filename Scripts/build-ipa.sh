@@ -15,10 +15,17 @@ xcodebuild build \
 
 app=build/Build/Products/Release-iphoneos/Ephyra.app
 info=$app/Info.plist
-if [ $# -gt 0 ]; then
-    plutil -replace CFBundleShortVersionString -string "$1" "$info"
-    plutil -replace CFBundleVersion -string "$2" "$info"
-fi
+widgets=$app/PlugIns/EphyraWidgets.appex
+for bundle in "$widgets" "$app"; do
+    if [ $# -gt 0 ]; then
+        plutil -replace CFBundleShortVersionString -string "$1" "$bundle/Info.plist"
+        plutil -replace CFBundleVersion -string "$2" "$bundle/Info.plist"
+    fi
+    # Without this the buttons of the widgets would open the app instead of only playing.
+    test -d "$bundle/Metadata.appintents"
+    # Not a real signature. It holds the entitlements, which AltStore and others read when they sign the app.
+    codesign --force --sign - --entitlements App/Ephyra.entitlements "$bundle"
+done
 # Without this key music would stop when the device locks.
 test "$(plutil -extract UIBackgroundModes.0 raw "$info")" = audio
 # Without this name iOS would show a blank icon.

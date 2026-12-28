@@ -57,8 +57,8 @@ def main():
         newest = versions[0][0]
         app["versions"] = [version for _, version in versions]
         app["appPermissions"] = {
-            # The IPA is not signed, so it has none. Add them here if the app ever needs any.
-            "entitlements": [],
+            # Those in App/Ephyra.entitlements. AltStore refuses an app with others, but not one with fewer.
+            "entitlements": ["com.apple.security.application-groups"],
             "privacy": {key: text for key, text in newest.items() if key.endswith("UsageDescription")},
         }
     else:

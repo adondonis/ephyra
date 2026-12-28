@@ -22,6 +22,7 @@ your music, films and shows on a computer of your own. Ephyra is built only for 
 - **A queue that is yours.** Swipe a song to play it next or save it for later. What you add stays apart from the album
   or playlist you were listening to.
 - **Lyrics that follow along,** word by word when available.
+- **Widgets for the Home Screen,** in several sizes, to see what is playing and go back to what you played before.
 - **Music without a connection.** Download albums, playlists and songs for when your server is out of reach.
 - **Playlists you can shape.** Create, sort and rename them, and choose who can see them.
 - **Your choice of details,** such as sound quality on Wi-Fi and cellular, a sleep timer, themes and accent colors.

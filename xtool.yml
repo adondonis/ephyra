@@ -2,5 +2,11 @@ version: 1
 bundleID: dev.ephyra.Ephyra
 product: Ephyra
 infoPath: App/Info.plist
+entitlementsPath: App/Ephyra.entitlements
 # Only Xcode can use AppIcon.icon.
 iconPath: Icon/AppIcon.png
+extensions:
+  - product: EphyraWidgets
+    infoPath: Widgets/Info.plist
+    # The same group as the app.
+    entitlementsPath: App/Ephyra.entitlements
