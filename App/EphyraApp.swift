@@ -29,7 +29,8 @@ struct EphyraApp: App {
             RootView()
                 .environment(accounts)
                 .environment(settings)
-                .tint(settings.accent.color)
+                .tint(Color.primary)
+                .environment(\.highlight, settings.accent.color)
                 .background { ThemeSetter(theme: settings.theme) }
         }
     }

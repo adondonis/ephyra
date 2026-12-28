@@ -37,7 +37,10 @@ struct MusicCardLink: View {
 struct MusicCard: View {
     let item: HomeItem
 
+    @Environment(EditedPlaylists.self) private var edited
+
     var body: some View {
+        let item = edited.latest(item)
         VStack(alignment: .leading, spacing: 2) {
             ArtworkView(artwork: item.artwork, isFavorites: item.id.isFavorites)
                 .padding(.bottom, 6)

@@ -77,6 +77,9 @@ final class FakeRepository: MusicRepository {
     }
     func otherAlbums(byArtistOf album: Album, limit: Int) async throws -> [Album] { [] }
     func createPlaylist(named name: String) async throws {}
+    func options(ofPlaylist id: ItemID) async throws -> PlaylistOptions? { nil }
+    func updatePlaylist(_ id: ItemID, name: String, isPublic: Bool) async throws {}
+    func setArtwork(_ jpeg: Data, ofPlaylist id: ItemID) async throws {}
     func playlists(sortedBy order: PlaylistOrder, offset: Int, limit: Int) async throws -> Page<Playlist> {
         try check(.playlists)
         return Page(items: [Playlist(id: id("P"), title: "P")], nextOffset: nil)

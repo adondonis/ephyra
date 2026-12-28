@@ -99,6 +99,8 @@ api POST Users/New '{"Name":"bob","Password":"bob-password"}' > /dev/null
 api POST Users/New '{"Name":"carol","Password":"carol-password"}' > /dev/null
 api POST Users/New '{"Name":"dave","Password":"dave-password"}' > /dev/null
 api POST Users/New '{"Name":"frank","Password":"frank-password"}' > /dev/null
+# An administrator, as alice is, but with playlists of their own.
+grace=$(api POST Users/New '{"Name":"grace","Password":"grace-password"}' | jq -r .Id)
 erin=$(api POST Users/New '{"Name":"erin","Password":"erin-password"}' | jq -r .Id)
 # No online metadata: lookups for made-up albums are slow and would make the tests depend on other sites.
 options() { jq -n --arg path "$work/$1" '{LibraryOptions: {
@@ -134,6 +136,7 @@ folders=$(api GET Library/VirtualFolders | jq '[.[] | select(.Name != "More").It
 for id in $(api GET Users | jq -r --arg erin "$erin" '.[].Id | select(. != $erin)'); do
     policy=$(api GET "Users/$id" | jq --argjson folders "$folders" \
         '.Policy | .EnableAllFolders = false | .EnabledFolders = $folders')
+    [ "$id" = "$grace" ] && policy=$(jq '.IsAdministrator = true' <<< "$policy")
     api POST "Users/$id/Policy" "$policy"
 done
 

@@ -6,6 +6,7 @@ struct AccountsSection: View {
     let dismiss: () -> Void
 
     @Environment(AccountManager.self) private var accounts
+    @Environment(\.highlight) private var highlight
     @State private var signingOut: Account?
 
     var body: some View {
@@ -36,7 +37,7 @@ struct AccountsSection: View {
                     Spacer()
                     if account.id == accounts.activeAccount?.id {
                         Image(systemName: "checkmark")
-                            .foregroundStyle(.tint)
+                            .foregroundStyle(highlight)
                     }
                 }
                 .contentShape(.rect)

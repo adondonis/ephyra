@@ -28,15 +28,31 @@ struct HTTP: Sendable {
     func send(
         _ method: String, _ path: String, query: [String: String] = [:], body: (any Encodable)? = nil
     ) async throws -> Data {
-        var request = URLRequest(url: url(path, query: query))
-        request.httpMethod = method
-        request.setValue(identity.authorizationHeader(token: token), forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        var request = request(method, path, query: query)
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try Self.encoder.encode(body)
         }
+        return try await send(request)
+    }
 
+    /// Jellyfin expects the content of images as Base64.
+    func upload(_ image: Data, type: String, to path: String) async throws {
+        var request = request("POST", path)
+        request.setValue(type, forHTTPHeaderField: "Content-Type")
+        request.httpBody = image.base64EncodedData()
+        _ = try await send(request)
+    }
+
+    private func request(_ method: String, _ path: String, query: [String: String] = [:]) -> URLRequest {
+        var request = URLRequest(url: url(path, query: query))
+        request.httpMethod = method
+        request.setValue(identity.authorizationHeader(token: token), forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        return request
+    }
+
+    private func send(_ request: URLRequest) async throws -> Data {
         let (data, response) = try await Self.session.data(for: request)
         guard let status = (response as? HTTPURLResponse)?.statusCode else {
             throw JellyfinError.unexpectedResponse

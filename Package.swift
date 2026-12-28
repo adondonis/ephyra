@@ -19,7 +19,14 @@ let package = Package(
                 .product(name: "EphyraPlatform", package: "EphyraKit"),
             ],
             path: "App",
-            exclude: ["Info.plist"]
+            exclude: ["Info.plist"],
+            linkerSettings: [
+                // The first version is the oldest iOS that the app runs on, the second the SDK. On Linux, the build
+                // would name the first one for both, and newer versions of iOS would show the app as if made for that.
+                .unsafeFlags([
+                    "-Xlinker", "-platform_version", "-Xlinker", "ios", "-Xlinker", "26.0", "-Xlinker", "27.1",
+                ]),
+            ]
         ),
     ]
 )

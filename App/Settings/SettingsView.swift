@@ -4,6 +4,7 @@ import SwiftUI
 /// The accounts, and below them a page for each kind of setting.
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.highlight) private var highlight
     /// Missing while signed out.
     @Environment(MusicLibraries.self) private var libraries: MusicLibraries?
 
@@ -46,6 +47,7 @@ struct SettingsView: View {
                 .sharedBackgroundVisibility(.hidden)
             }
         }
+        .toggleStyle(HighlightToggleStyle(color: highlight))
     }
 
     private func page(

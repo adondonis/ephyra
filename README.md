@@ -11,7 +11,7 @@ A Jellyfin music client for iPhone and iPad (iOS 26+).
 - Up to six albums, playlists and songs pinned to the top of the library
 - Favorite songs as a playlist, first among the playlists, which can be sorted by name, last change or creation
 - Songs in a playlist sorted by title, artist, album or how recently they were added, remembered for each playlist
-- New playlists, which other users of the server cannot see
+- New playlists, which other users of the server cannot see at first, and a page to change the name, cover and access of a playlist (Jellyfin only lets administrators change covers)
 - Album pages, with a text about the album, separated by disc and with more by the same artist, and playlist pages, both colored to match their artwork
 - Artist pages with a large photo, the latest album, top songs, albums and similar artists from the library
 - Playback with a queue and a history of what was played, shuffle, repeat, autoplay of similar music, background audio and lock screen controls, including favorites

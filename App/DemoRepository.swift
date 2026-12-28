@@ -96,6 +96,11 @@ struct DemoRepository: MusicRepository, PlaybackSource {
         allAlbums.filter { $0.id != album.id }
     }
     func createPlaylist(named name: String) async throws {}
+    func options(ofPlaylist id: ItemID) async throws -> PlaylistOptions? {
+        id.isFavorites ? nil : PlaylistOptions(isPublic: false, canChangeArtwork: true)
+    }
+    func updatePlaylist(_ id: ItemID, name: String, isPublic: Bool) async throws {}
+    func setArtwork(_ jpeg: Data, ofPlaylist id: ItemID) async throws {}
     func playlists(sortedBy order: PlaylistOrder, offset: Int, limit: Int) async throws -> Page<Playlist> {
         Page(items: [
             .favorites(serverID: "demo", trackCount: allTracks.count),

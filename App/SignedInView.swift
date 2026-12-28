@@ -30,12 +30,14 @@ struct SignedInView: View {
     @State private var transition = PlayerTransition()
     @State private var tabBar = TabBarState()
     @State private var queueToast = QueueToast()
+    @State private var editedPlaylists = EditedPlaylists()
     @State private var tab = AppTab.home
     @State private var playlistRequest: PlaylistRequest?
     /// The pages open in each tab.
     @State private var paths: [AppTab: NavigationPath] = [:]
     @Environment(AccountManager.self) private var accounts
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.highlight) private var highlight
 
     /// - Parameters:
     ///   - findsLyricsOnline: Whether to look for lyrics beyond the server.
@@ -107,86 +109,99 @@ struct SignedInView: View {
                 )
                 .id(libraries.revision)
                 .background { TabBarFinder(state: tabBar) }
+                .tint(Color.primary)
             }
             Tab("Library", systemImage: symbol("music.note.square.stack.fill", or: "square.stack.fill"), value: AppTab.library) {
                 LibraryView(repository: repository, path: path(for: .library))
                     .id(libraries.revision)
+                    .tint(Color.primary)
             }
             Tab("Downloads", systemImage: "arrow.down.circle.fill", value: AppTab.downloads) {
                 DownloadsView(
                     repository: repository, isCellular: { network.isCellular }, path: path(for: .downloads)
                 )
+                .tint(Color.primary)
             }
-            // The role keeps it on screen while the bar is minimized.
+            // The role keeps it on screen, as a button of its own, while the bar is minimized. iOS 26 always sets it
+            // apart from the other tabs.
             Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
                 SearchView(repository: repository, recent: recentSearches, path: path(for: .search))
                     .id(libraries.revision)
+                    .tint(Color.primary)
             }
         }
-    }
-
-    var body: some View {
-        tabs
+        // For the current tab. The pages set their own.
+        .tint(highlight)
         .tabBarMinimizeBehavior(tabBar.minimizeBehavior)
         .miniPlayer(isShown: player.current != nil)
         .environment(\.pausesScrollingText, transition.isCovering)
         .accessibilityHidden(transition.isOpen)
-        // Below the full player.
-        .queueMessages()
-        .overlay {
-            // Always there, so that it can follow a finger at once.
-            if player.current != nil {
-                NowPlayingView(repository: repository, lyrics: lyrics)
-                    .environment(\.pausesScrollingText, !transition.isOpen)
-                    .playerCard()
-                    .transition(.identity)
+    }
+
+    /// The tabs with everything on top of them.
+    private var content: some View {
+        tabs
+            // Below the full player.
+            .queueMessages()
+            .overlay {
+                // Always there, so that it can follow a finger at once.
+                if player.current != nil {
+                    NowPlayingView(repository: repository, lyrics: lyrics)
+                        .environment(\.pausesScrollingText, !transition.isOpen)
+                        .playerCard()
+                        .transition(.identity)
+                }
             }
-        }
-        .sheet(item: $playlistRequest) { request in
-            PlaylistPicker(item: request.id, repository: repository)
-                // Like the player below it.
-                .preferredColorScheme(transition.isOpen ? .dark : nil)
-        }
-        // For the status bar. Only once the player hides the rest of the app.
-        .preferredColorScheme(transition.isSettledOpen ? .dark : nil)
-        .onChange(of: reduceMotion, initial: true) {
-            transition.reduceMotion = reduceMotion
-            tabBar.reduceMotion = reduceMotion
-        }
-        .onChange(of: player.current != nil, initial: true) { tabBar.hasPlayer = $1 }
-        .onChange(of: settings.downloadsOverCellular) { downloads.applySettings() }
-        .onChange(of: settings.downloadQuality) { downloads.applySettings() }
-        .onChange(of: settings.autoplay) { player.setAutoplay($1) }
-        .onChange(of: settings.levelsVolume) { player.applySettings() }
-        .onChange(of: settings.reportsPlays) { player.applySettings() }
-        .onChange(of: tab) { tabBar.scrolled(down: false) }
-        .environment(transition)
-        .environment(tabBar)
-        .environment(queueToast)
-        .environment(artwork)
-        .environment(player)
-        .environment(favorites)
-        .environment(pins)
-        .environment(libraries)
-        .environment(downloads)
-        .environment(recentSearches)
-        .environment(\.openPage, open)
-        .environment(\.addToPlaylist) { playlistRequest = PlaylistRequest(id: $0) }
-        .environment(\.signInExpired, onUnauthorized)
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
-            async let refreshedImage: Void = accounts.refreshProfileImage()
-            async let startedDownloads: Void = downloads.start()
-            await libraries.refresh()
-            await startedDownloads
-            await refreshedImage
-        }
-        .onAppear { controls.connect(to: player) }
-        // Switching accounts or signing out removes this view.
-        .onDisappear {
-            player.stop()
-            downloads.stop()
-            controls.disconnect()
-        }
+            .sheet(item: $playlistRequest) { request in
+                PlaylistPicker(item: request.id, repository: repository)
+                    // Like the player below it.
+                    .preferredColorScheme(transition.isOpen ? .dark : nil)
+            }
+            // For the status bar. Only once the player hides the rest of the app.
+            .preferredColorScheme(transition.isSettledOpen ? .dark : nil)
+            .onChange(of: reduceMotion, initial: true) {
+                transition.reduceMotion = reduceMotion
+                tabBar.reduceMotion = reduceMotion
+            }
+            .onChange(of: player.current != nil, initial: true) { tabBar.hasPlayer = $1 }
+            .onChange(of: tab) { tabBar.scrolled(down: false) }
+    }
+
+    var body: some View {
+        content
+            .onChange(of: settings.downloadsOverCellular) { downloads.applySettings() }
+            .onChange(of: settings.downloadQuality) { downloads.applySettings() }
+            .onChange(of: settings.autoplay) { player.setAutoplay($1) }
+            .onChange(of: settings.levelsVolume) { player.applySettings() }
+            .onChange(of: settings.reportsPlays) { player.applySettings() }
+            .environment(transition)
+            .environment(tabBar)
+            .environment(queueToast)
+            .environment(editedPlaylists)
+            .environment(artwork)
+            .environment(player)
+            .environment(favorites)
+            .environment(pins)
+            .environment(libraries)
+            .environment(downloads)
+            .environment(recentSearches)
+            .environment(\.openPage, open)
+            .environment(\.addToPlaylist) { playlistRequest = PlaylistRequest(id: $0) }
+            .environment(\.signInExpired, onUnauthorized)
+            .task(id: scenePhase) {
+                guard scenePhase == .active else { return }
+                async let refreshedImage: Void = accounts.refreshProfileImage()
+                async let startedDownloads: Void = downloads.start()
+                await libraries.refresh()
+                await startedDownloads
+                await refreshedImage
+            }
+            .onAppear { controls.connect(to: player) }
+            // Switching accounts or signing out removes this view.
+            .onDisappear {
+                player.stop()
+                downloads.stop()
+                controls.disconnect()
+            }
     }
 }

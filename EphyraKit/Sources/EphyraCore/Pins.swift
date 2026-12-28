@@ -31,6 +31,13 @@ public final class Pins {
         save()
     }
 
+    /// Replaces what was pinned with a newer version of it.
+    public func update(_ item: SearchItem) {
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        items[index] = item
+        save()
+    }
+
     /// Picks up new titles and artwork, and drops what the server no longer has.
     public func refresh(from repository: any MusicRepository) async {
         let asked = Set(items.map(\.id))

@@ -7,6 +7,18 @@ public enum PlaylistOrder: String, CaseIterable, Sendable {
     case recentlyCreated
 }
 
+/// What the user can change about a playlist, beyond its name.
+public struct PlaylistOptions: Equatable, Sendable {
+    /// Whether every user of the server can see it.
+    public var isPublic: Bool
+    public var canChangeArtwork: Bool
+
+    public init(isPublic: Bool, canChangeArtwork: Bool) {
+        self.isPublic = isPublic
+        self.canChangeArtwork = canChangeArtwork
+    }
+}
+
 extension MusicRepository {
     /// By name.
     public func playlists(offset: Int, limit: Int) async throws -> Page<Playlist> {
@@ -52,6 +64,11 @@ public protocol MusicRepository: Sendable {
     func playlists(sortedBy order: PlaylistOrder, offset: Int, limit: Int) async throws -> Page<Playlist>
     /// An empty one, which other users of the server cannot see.
     func createPlaylist(named name: String) async throws
+    /// Nil if the user may not edit the playlist.
+    func options(ofPlaylist id: ItemID) async throws -> PlaylistOptions?
+    func updatePlaylist(_ id: ItemID, name: String, isPublic: Bool) async throws
+    /// Only for those whose `PlaylistOptions` allow it.
+    func setArtwork(_ jpeg: Data, ofPlaylist id: ItemID) async throws
     /// Ordered by disc, then track number.
     func tracks(inAlbum id: ItemID) async throws -> [Track]
     /// In playlist order. The same track can appear more than once.

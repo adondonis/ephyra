@@ -87,6 +87,7 @@ struct TrackButton<Leading: View>: View {
 
     @Environment(Player.self) private var player
     @Environment(Downloads.self) private var downloads
+    @Environment(\.highlight) private var highlight
 
     var body: some View {
         let isCurrent = player.current?.id == track.id
@@ -98,7 +99,7 @@ struct TrackButton<Leading: View>: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+        .foregroundStyle(isCurrent ? highlight : .primary)
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
         .contextMenu {
             DownloadMenuButton(item: .track(track))

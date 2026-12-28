@@ -194,6 +194,16 @@ public final class Downloads {
         save()
     }
 
+    /// Takes over the name and artwork of a playlist that was edited, if it is here.
+    public func update(_ playlist: Playlist) {
+        guard let index = items.firstIndex(where: { $0.id == playlist.id }) else { return }
+        var playlist = playlist
+        playlist.trackCount = items[index].tracks?.count ?? playlist.trackCount
+        items[index].item = .playlist(playlist)
+        loadExtras()
+        save()
+    }
+
     public func retry(_ id: ItemID) {
         guard let item = items.first(where: { $0.id == id }) else { return }
         guard let tracks = item.tracks else { return list(item.item) }

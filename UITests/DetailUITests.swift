@@ -88,6 +88,28 @@ final class DetailUITests: XCTestCase {
     }
 
     @MainActor
+    func testEditsAPlaylist() {
+        let app = launchDemo()
+        scroll(to: card("Evening Mix", in: app), in: app)
+        open("Evening Mix", in: app)
+        XCTAssertTrue(row("Song 1,", in: app).waitForExistence(timeout: 10))
+        app.navigationBars.buttons["More"].tap()
+        XCTAssertTrue(app.buttons["Edit Playlist"].waitForExistence(timeout: 10))
+        attachScreenshot(named: "playlist-menu")
+        app.buttons["Edit Playlist"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Playlist"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Change Cover"].exists)
+        XCTAssertFalse(app.buttons["Save"].isEnabled)
+        let name = app.textFields["Name"]
+        name.tap()
+        name.typeText(" 2")
+        attachScreenshot(named: "playlist-editor")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Playlist"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Evening Mix 2"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
     func testFavoriteSongsAreAPlaylist() {
         let app = launchDemo()
         scroll(to: card("Favorite Songs", in: app), in: app)

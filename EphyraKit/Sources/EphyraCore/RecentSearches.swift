@@ -63,6 +63,17 @@ public final class RecentSearches {
     /// Moves an item that is already there to the top.
     public func add(_ item: SearchItem) {
         items = Array(([item] + items.filter { $0.id != item.id }).prefix(Self.limit))
+        save()
+    }
+
+    /// Replaces an item with a newer version of it.
+    public func update(_ item: SearchItem) {
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        items[index] = item
+        save()
+    }
+
+    private func save() {
         try? FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true
         )

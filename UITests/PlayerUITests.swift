@@ -61,6 +61,28 @@ final class PlayerUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Top Songs"].waitForExistence(timeout: 10))
     }
 
+    /// The minimized tab bar keeps the button for the search.
+    @MainActor
+    func testSearchStaysAvailable() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "The tabs of an iPad do not minimize")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launch()
+
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Paper Lanterns'")).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 30))
+        album.tap()
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10))
+        app.buttons["Play"].tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 10))
+        app.swipeUp()
+        XCTAssertTrue(app.buttons["Next"].waitForNonExistence(timeout: 10))
+        attachScreenshot(named: "minimized-search")
+        app.buttons["Search"].firstMatch.tap()
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 10))
+    }
+
     @MainActor
     func testSwipesSongsToTheQueue() {
         continueAfterFailure = false

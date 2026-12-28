@@ -60,6 +60,15 @@ final class PinsTests {
         #expect(Pins(file: file).items == pins.items)
     }
 
+    @Test func updatesOnlyWhatIsPinned() {
+        let pins = Pins(file: file)
+        for name in ["a", "b"] { pins.add(album(name)) }
+        pins.update(album("a", title: "New"))
+        pins.update(album("c"))
+        #expect(pins.items.map(\.title) == ["New", "b"])
+        #expect(Pins(file: file).items == pins.items)
+    }
+
     @Test func failedRefreshKeepsEverything() async {
         let pins = Pins(file: file)
         pins.add(album("a"))

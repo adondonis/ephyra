@@ -108,6 +108,15 @@ public struct OfflineRepository: MusicRepository, PlaybackSource {
         try await server.playlists(sortedBy: order, offset: offset, limit: limit)
     }
     public func createPlaylist(named name: String) async throws { try await server.createPlaylist(named: name) }
+    public func options(ofPlaylist id: ItemID) async throws -> PlaylistOptions? {
+        try await server.options(ofPlaylist: id)
+    }
+    public func updatePlaylist(_ id: ItemID, name: String, isPublic: Bool) async throws {
+        try await server.updatePlaylist(id, name: name, isPublic: isPublic)
+    }
+    public func setArtwork(_ jpeg: Data, ofPlaylist id: ItemID) async throws {
+        try await server.setArtwork(jpeg, ofPlaylist: id)
+    }
     public func add(_ item: ItemID, toPlaylist id: ItemID) async throws { try await server.add(item, toPlaylist: id) }
     public func setFavorite(_ isFavorite: Bool, for id: ItemID) async throws {
         try await server.setFavorite(isFavorite, for: id)

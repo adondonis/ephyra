@@ -369,6 +369,53 @@ struct JellyfinServerTests {
         #expect(!others.contains { $0.title == "Beta" })
     }
 
+    @Test func onlyThoseWhoMayEditAPlaylistCanChangeIt() async throws {
+        struct Body: Encodable { let name = "Shared", userId: String, mediaType = "Video", isPublic = false }
+        struct Created: Decodable { let id: String }
+        let owner = try await session("frank"), other = try await session("bob")
+        // For video, or the lists of other tests would show it while it is public.
+        let created: Created = try await owner.http.post("Playlists", body: Body(userId: owner.account.id.userID))
+        let id = ItemID(serverID: owner.account.id.serverID, itemID: created.id)
+        #expect(try await owner.options(ofPlaylist: id) == PlaylistOptions(isPublic: false, canChangeArtwork: false))
+        await #expect(throws: JellyfinError.http(status: 404)) { try await other.options(ofPlaylist: id) }
+
+        try await owner.updatePlaylist(id, name: "Renamed", isPublic: true)
+        #expect(try await owner.options(ofPlaylist: id)?.isPublic == true)
+        #expect(try await owner.items([id]).map(\.title) == ["Renamed"])
+        #expect(try await other.options(ofPlaylist: id) == nil)
+        await #expect(throws: JellyfinError.http(status: 403)) {
+            try await other.updatePlaylist(id, name: "Taken", isPublic: true)
+        }
+        await #expect(throws: JellyfinError.http(status: 403)) { try await owner.setArtwork(Data([1]), ofPlaylist: id) }
+
+        struct Share: Encodable { let canEdit = true }
+        try await owner.http.send("POST", "Playlists/\(id.itemID)/Users/\(other.account.id.userID)", body: Share())
+        #expect(try await other.options(ofPlaylist: id)?.isPublic == true)
+        try await other.updatePlaylist(id, name: "Together", isPublic: false)
+        #expect(try await owner.options(ofPlaylist: id)?.isPublic == false)
+        #expect(try await owner.items([id]).map(\.title) == ["Together"])
+
+        let favorites = Playlist.favorites(serverID: id.serverID, trackCount: 0)
+        #expect(try await owner.options(ofPlaylist: favorites.id) == nil)
+    }
+
+    @Test func administratorsCanChangeTheCoverOfAPlaylist() async throws {
+        let session = try await session("grace")
+        try await session.createPlaylist(named: "Covered")
+        func playlist() async throws -> Playlist {
+            try #require(try await session.playlists(offset: 0, limit: 50).items.first { $0.title == "Covered" })
+        }
+        let before = try await playlist()
+        #expect(try await session.options(ofPlaylist: before.id)?.canChangeArtwork == true)
+        let album = try #require(try await session.search("Double", limit: 1).albums.first?.artwork)
+        let (jpeg, _) = try await URLSession.shared.data(from: session.artworkURL(for: album, pixels: 100))
+        try await session.setArtwork(jpeg, ofPlaylist: before.id)
+        let artwork = try #require(try await playlist().artwork)
+        #expect(artwork != before.artwork)
+        let (_, response) = try await URLSession.shared.data(from: session.artworkURL(for: artwork, pixels: 100))
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+    }
+
     // MARK: Libraries
 
     /// The only account that can see the second library.

@@ -14,10 +14,11 @@ private struct DetailBackground: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(color ?? Color(.systemBackground))
-            // The background is always dark, so the page is too. The app's tint could be hard to see on it.
+            // The background is always dark, so the page is too. The accent color could be hard to see on it.
             .environment(\.colorScheme, color == nil ? colorScheme : .dark)
             .toolbarColorScheme(color == nil ? nil : .dark, for: .navigationBar)
-            .tint(color == nil ? settings.accent.color : .white)
+            .tint(color == nil ? Color.primary : .white)
+            .environment(\.highlight, color == nil ? settings.accent.color : .white)
     }
 }
 

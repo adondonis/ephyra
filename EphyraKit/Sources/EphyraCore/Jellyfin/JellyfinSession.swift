@@ -299,6 +299,52 @@ extension JellyfinSession: MusicRepository {
         try await http.send("POST", "Playlists", body: Body(name: name, userId: account.id.userID))
     }
 
+    public func options(ofPlaylist id: ItemID) async throws -> PlaylistOptions? {
+        struct Response: Decodable {
+            struct Share: Decodable {
+                let userId: String
+                let canEdit: Bool
+            }
+            let openAccess: Bool
+            let shares: [Share]
+        }
+        struct User: Decodable {
+            struct Policy: Decodable { let isAdministrator: Bool }
+            let policy: Policy
+        }
+        // Not a playlist for the server.
+        guard !id.isFavorites else { return nil }
+        async let user: User = http.get("Users/Me")
+        async let isOwner = isOwner(ofPlaylist: id)
+        let playlist: Response = try await http.get("Playlists/\(id.itemID)")
+        let isEditor = playlist.shares.contains { $0.canEdit && $0.userId == account.id.userID }
+        guard try await isOwner || isEditor else { return nil }
+        // Even the owner may not change the image without being an administrator.
+        return PlaylistOptions(isPublic: playlist.openAccess, canChangeArtwork: try await user.policy.isAdministrator)
+    }
+
+    /// The server does not name the owner, but shows the list of people it is shared with to nobody else.
+    private func isOwner(ofPlaylist id: ItemID) async throws -> Bool {
+        do {
+            try await http.send("GET", "Playlists/\(id.itemID)/Users")
+            return true
+        } catch JellyfinError.http(status: 403) {
+            return false
+        }
+    }
+
+    public func updatePlaylist(_ id: ItemID, name: String, isPublic: Bool) async throws {
+        struct Body: Encodable {
+            let name: String
+            let isPublic: Bool
+        }
+        try await http.send("POST", "Playlists/\(id.itemID)", body: Body(name: name, isPublic: isPublic))
+    }
+
+    public func setArtwork(_ jpeg: Data, ofPlaylist id: ItemID) async throws {
+        try await http.upload(jpeg, type: "image/jpeg", to: "Items/\(id.itemID)/Images/Primary")
+    }
+
     public func add(_ item: ItemID, toPlaylist id: ItemID) async throws {
         try await http.send("POST", "Playlists/\(id.itemID)/Items", query: [
             "ids": item.itemID, // The server takes an album apart itself.

@@ -6,6 +6,7 @@ struct QuickConnectView: View {
     let onSignIn: () -> Void
 
     @Environment(AccountManager.self) private var accounts
+    @Environment(\.highlight) private var highlight
     @State private var code: String?
     @State private var message: String?
     @State private var attempt = 0
@@ -20,6 +21,7 @@ struct QuickConnectView: View {
                 } actions: {
                     Button("Get New Code") { attempt += 1 }
                         .buttonStyle(.glassProminent)
+                        .tint(highlight)
                 }
             } else if let code {
                 Text(code)

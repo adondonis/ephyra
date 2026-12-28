@@ -6,10 +6,11 @@ struct PlaylistView: View {
     let repository: any MusicRepository
 
     @Environment(AppSettings.self) private var settings
+    @Environment(EditedPlaylists.self) private var edited
 
     var body: some View {
         // Separate, because the first list already depends on the order.
-        PlaylistPage(playlist: playlist, repository: repository, order: settings.trackOrder(of: playlist.id))
+        PlaylistPage(playlist: edited.latest(playlist), repository: repository, order: settings.trackOrder(of: playlist.id))
     }
 }
 
@@ -20,6 +21,9 @@ private struct PlaylistPage: View {
     @State private var tracks: Pager<Track>
     /// The order that `tracks` has.
     @State private var shownOrder: TrackOrder
+    /// Nil while it is not known whether the user may edit the playlist, or if they may not.
+    @State private var options: PlaylistOptions?
+    @State private var isEditing = false
     @Environment(AppSettings.self) private var settings
 
     init(playlist: Playlist, repository: any MusicRepository, order: TrackOrder) {
@@ -74,9 +78,20 @@ private struct PlaylistPage: View {
             tracks = latest
             shownOrder = order
         }
+        .task(id: isEditing) {
+            // Also after an edit, which can change them.
+            guard !isEditing, let latest = try? await repository.options(ofPlaylist: playlist.id) else { return }
+            options = latest
+        }
+        .sheet(isPresented: $isEditing) {
+            if let options { PlaylistEditor(playlist: playlist, options: options, repository: repository) }
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("More", systemImage: "ellipsis") {
+                    if options != nil {
+                        Button("Edit Playlist", systemImage: "pencil") { isEditing = true }
+                    }
                     PinButton(item: .playlist(playlist))
                     Picker(selection: Binding { order } set: { settings.setTrackOrder($0, of: playlist.id) }) {
                         ForEach(orders, id: \.self) { Text(title(of: $0)) }

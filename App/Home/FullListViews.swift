@@ -11,6 +11,7 @@ struct PlaylistsView: View {
     let repository: any MusicRepository
 
     @Environment(AppSettings.self) private var settings
+    @Environment(EditedPlaylists.self) private var edited
     @State private var playlists: Pager<Playlist>?
     /// What `playlists` was loaded for.
     @State private var loaded: Request?
@@ -23,7 +24,7 @@ struct PlaylistsView: View {
 
     var body: some View {
         @Bindable var settings = settings
-        let request = Request(order: settings.playlistOrder, revision: revision)
+        let request = Request(order: settings.playlistOrder, revision: revision + edited.revision)
         Group {
             if let playlists {
                 PagedGrid(pager: playlists, empty: "No Playlists", item: HomeItem.playlist)

@@ -6,6 +6,8 @@ struct ProgressButton: View {
     let isBusy: Bool
     let action: () -> Void
 
+    @Environment(\.highlight) private var highlight
+
     init(_ title: LocalizedStringKey, isBusy: Bool, action: @escaping () -> Void) {
         self.title = title
         self.isBusy = isBusy
@@ -22,6 +24,7 @@ struct ProgressButton: View {
                 }
             }
         }
+        .tint(highlight)
         .disabled(isBusy)
     }
 }
