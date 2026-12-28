@@ -23,7 +23,7 @@ public protocol MusicRepository: Sendable {
     func artist(_ id: ItemID) async throws -> Artist
     /// Most played first, also as a guest.
     func tracks(byArtist id: ItemID, offset: Int, limit: Int) async throws -> Page<Track>
-    /// Others in the library, most similar first.
+    /// Others in the library, most similar first. Those that are equally similar come in a random order.
     func similarArtists(to id: ItemID, limit: Int) async throws -> [Artist]
     /// - Parameter limit: For each kind of result.
     func search(_ text: String, limit: Int) async throws -> SearchResults

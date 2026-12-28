@@ -210,10 +210,10 @@ struct JellyfinServerTests {
         #expect(try await session.tracks(byArtist: beta.id, offset: try #require(top.nextOffset), limit: 2)
             .items.map(\.title) == ["Quebec"])
 
-        // Alpha plays the same genre, Gamma does not.
+        // Everyone but Beta. In no fixed order, because the server shuffles artists that are equally similar, and
+        // without genres of their own these all are.
         let similar = try await session.similarArtists(to: beta.id, limit: 10)
-        #expect(similar.first?.name == "Alpha")
-        #expect(!similar.contains { $0.id == beta.id })
+        #expect(similar.map(\.name).sorted() == ["Alpha", "Gamma"])
     }
 
     @Test func knowsReleaseDatesBeyondTheYear() async throws {
