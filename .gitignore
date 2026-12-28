@@ -1,6 +1,7 @@
 .build/
 build/
 DerivedData/
+xtool/
 *.ipa
 *.xcresult
 *.dSYM/
