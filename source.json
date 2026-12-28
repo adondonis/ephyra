@@ -1,0 +1,61 @@
+{
+  "name": "Ephyra",
+  "identifier": "dev.ephyra.source",
+  "subtitle": "A music player for your Jellyfin server",
+  "website": "https://github.com/adondonis/ephyra",
+  "iconURL": "https://raw.githubusercontent.com/adondonis/ephyra/master/Icon/AppIcon.png",
+  "tintColor": "#F0407A",
+  "apps": [
+    {
+      "name": "Ephyra",
+      "bundleIdentifier": "dev.ephyra.Ephyra",
+      "developerName": "adondonis",
+      "subtitle": "Your own music, from your Jellyfin server",
+      "localizedDescription": "Ephyra plays the music on your own Jellyfin server, in an app that feels at home on iPhone and iPad.\n\n• Lyrics that follow along, word by word when available\n• Downloads for when your server is out of reach\n• A queue that keeps what you add apart from the album or playlist\n• Playlists you can create, sort and edit\n\nThis is a pre-alpha, so expect bugs. You need a Jellyfin 12 server with an https:// address.\n\nOnline lyrics are on by default. They send the title, artist, album and length of a song to outside services, which you can turn off in the settings.",
+      "iconURL": "https://raw.githubusercontent.com/adondonis/ephyra/master/Icon/AppIcon.png",
+      "tintColor": "#F0407A",
+      "category": "entertainment",
+      "screenshots": [
+        {
+          "imageURL": "https://raw.githubusercontent.com/adondonis/ephyra/master/.github/images/artist.jpg",
+          "width": 1206,
+          "height": 2622
+        },
+        {
+          "imageURL": "https://raw.githubusercontent.com/adondonis/ephyra/master/.github/images/lyrics.jpg",
+          "width": 1206,
+          "height": 2622
+        },
+        {
+          "imageURL": "https://raw.githubusercontent.com/adondonis/ephyra/master/.github/images/downloads.jpg",
+          "width": 1206,
+          "height": 2622
+        }
+      ],
+      "versions": [
+        {
+          "version": "0.1.1",
+          "buildVersion": "5",
+          "date": "2026-12-28",
+          "localizedDescription": "A small update with a new version of the app icon, made for the dark, clear and tinted looks of the Home Screen. The app itself works the same as 0.1.0.",
+          "downloadURL": "https://github.com/adondonis/ephyra/releases/download/v0.1.1/Ephyra-0.1.1-unsigned.ipa",
+          "size": 8268670,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "0.1.0",
+          "buildVersion": "1",
+          "date": "2026-12-28",
+          "localizedDescription": "Ephyra is a music player for iPhone and iPad that plays the music on your own Jellyfin server. It is built only for music, and made to feel at home on iOS 26 and later.\n\nThis is the first build for other people to try. Pre-alpha means that a lot works, but little of it has been used by anyone but its developer. Expect bugs and rough edges. A later build may also lose your settings or downloads. Your music on the server is safe from that.",
+          "downloadURL": "https://github.com/adondonis/ephyra/releases/download/v0.1.0/Ephyra-0.1.0-unsigned.ipa",
+          "size": 8008036,
+          "minOSVersion": "26.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ]
+}
