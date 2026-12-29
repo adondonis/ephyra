@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds Ephyra-unsigned.ipa for devices. For CI on macOS; needs xcodegen.
-# Usage: Scripts/build-ipa.sh [version build]. Without them, the IPA has the version in App/Info.plist.
+# Usage: Scripts/build-ipa.sh [version build]. Without them, the IPA has the version in project.yml.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -21,6 +21,9 @@ for bundle in "$widgets" "$app"; do
         plutil -replace CFBundleShortVersionString -string "$1" "$bundle/Info.plist"
         plutil -replace CFBundleVersion -string "$2" "$bundle/Info.plist"
     fi
+    # Without a version iOS refuses to install the widgets.
+    plutil -extract CFBundleShortVersionString raw "$bundle/Info.plist" > /dev/null
+    plutil -extract CFBundleVersion raw "$bundle/Info.plist" > /dev/null
     # Without this the buttons of the widgets would open the app instead of only playing.
     test -d "$bundle/Metadata.appintents"
     # Not a real signature. It holds the entitlements, which AltStore and others read when they sign the app.
