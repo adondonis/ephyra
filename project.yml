@@ -9,6 +9,9 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     TARGETED_DEVICE_FAMILY: "1,2"
+    # Xcode puts these in place of the versions in both Info.plist files, which only xtool uses. Keep them the same.
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
 targets:
   Ephyra:
     type: application
